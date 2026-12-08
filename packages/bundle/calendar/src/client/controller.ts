@@ -8,13 +8,13 @@
  * `remote-port.ts`; specs drive a fake port, so no test reaches the wire.
  */
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { ScheduleId, ScheduleRecord } from '@deepseek-ai/dsh-schedule/client'
+import type { ScheduleId } from '@deepseek-ai/dsh-schedule/client'
 import type {
   CalendarAddSubscriptionRequest, CalendarChange, CalendarCreateTaskRequest, CalendarCreateTaskResult,
   CalendarDeleteImportedRequest, CalendarDeleteImportedResult, CalendarDeleteSubscriptionResult,
   CalendarDeleteTaskRequest, CalendarDeleteTaskResult, CalendarImportedCalendar, CalendarImportedId,
   CalendarImportIcsRequest, CalendarImportIcsResult, CalendarRefreshResult, CalendarSelectableSession,
-  CalendarSnapshot, CalendarSnapshotRequest, CalendarSubscription, CalendarSubscriptionId,
+  CalendarScheduleRecord, CalendarSnapshot, CalendarSnapshotRequest, CalendarSubscription, CalendarSubscriptionId,
   CalendarSubscriptionMutationResult, CalendarSubscriptionRef, CalendarTask, CalendarUpdateSubscriptionRequest,
   CalendarUpdateTaskRequest, CalendarUpdateTaskResult,
 } from '../types.ts'
@@ -56,7 +56,8 @@ export interface CalendarTaskDraft {
 /** Edit draft carrying the committed record the compare-and-update guard needs. */
 export interface CalendarTaskEditDraft extends CalendarTaskDraft {
   readonly id: ScheduleId
-  readonly expected: ScheduleRecord
+  readonly expected: CalendarScheduleRecord
+  readonly expectedUpdatedAt?: string | null
 }
 
 /** Subscription create or edit draft submitted by the configuration page. */
@@ -369,6 +370,7 @@ export class CalendarController {
         sessionId: draft.sessionId,
         id: draft.id,
         expected: draft.expected,
+        ...(draft.expectedUpdatedAt === undefined ? {} : { expectedUpdatedAt: draft.expectedUpdatedAt }),
         title: draft.title.trim(),
         prompt: draft.prompt.trim(),
         ...(change === undefined ? {} : { change }),
@@ -386,7 +388,10 @@ export class CalendarController {
   private async cancelTask(task: CalendarTask): Promise<CalendarActionResult> {
     this.setBusy(true)
     try {
-      const result = await this.port.deleteTask({ sessionId: task.sessionId, id: task.id })
+      const result = await this.port.deleteTask({
+        sessionId: task.sessionId, id: task.id,
+        ...(task.updatedAt === undefined ? {} : { expectedUpdatedAt: task.updatedAt }),
+      })
       if (!result.ok) return this.failTask(result.code, result.message)
       await this.reload()
       this.succeed('write.deleted')

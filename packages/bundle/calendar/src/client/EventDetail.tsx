@@ -91,7 +91,7 @@ export function EventDetail(props: EventDetailProps): ReactNode {
       <div className={css.detailActions}>
         {task === undefined ? null : (
           <>
-            <Button variant="outline" size="sm" onClick={() => { onEditTask(task) }}>{t('detail.edit')}</Button>
+            <Button variant="outline" size="sm" disabled={task.status === 'inactive'} onClick={() => { onEditTask(task) }}>{t('detail.edit')}</Button>
             <Button variant="outline" size="sm" className={css.dangerButton} onClick={() => { onCancelTask(task) }}>
               {t('detail.delete')}
             </Button>

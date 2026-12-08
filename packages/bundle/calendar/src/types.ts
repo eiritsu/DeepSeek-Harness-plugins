@@ -12,11 +12,13 @@
 
 import type { Branded } from '@deepseek-ai/dsh-brand'
 import type {
-  ScheduleCreateRequest,
+  AtInput,
+  CronInput,
+  DailyInput,
   ScheduleDeliveryReceipt,
   ScheduleId,
   ScheduleRecord,
-  ScheduleTimingChange,
+  WeeklyInput,
 } from '@deepseek-ai/dsh-schedule/client'
 
 /** Stable identity of one stored calendar subscription. */
@@ -132,20 +134,35 @@ export interface CalendarEntry {
   readonly recurring: boolean
 }
 
+/** Calendar timing records include native iCalendar recurrence rules. */
+export type CalendarScheduleRecord = ScheduleRecord | {
+  readonly kind: 'rrule'
+  readonly id: ScheduleId
+  readonly title: string
+  readonly prompt: string
+  readonly rrule: string
+  readonly scheduledAt: string
+}
+
+/** Task lifecycle used by the Calendar. */
+export type CalendarTaskStatus = 'active' | 'inactive' | 'paused'
+
 /** One Schedule automation with the Session binding and lifecycle the Host reports. */
 export interface CalendarTask {
   readonly id: ScheduleId
   /** Session that receives the reminder when it becomes due. */
   readonly sessionId: string
   /** Inactive tasks stay visible and never schedule another delivery. */
-  readonly status: 'active' | 'inactive'
+  readonly status: CalendarTaskStatus
+  /** Schedule revision for compare-and-edit; null represents a migrated task without a revision. */
+  readonly updatedAt?: string | null
   /** Most recent durably acknowledged inbox delivery, when available. */
   readonly lastDelivery?: ScheduleDeliveryReceipt
   /**
    * Bare committed record. Pass this member back as `expected` when updating;
    * a record carrying `sessionId`, `status`, or `lastDelivery` is rejected.
    */
-  readonly record: ScheduleRecord
+  readonly record: CalendarScheduleRecord
   /**
    * Why this task contributed no occurrence to the requested range. The record
    * is present because the Host Schedule service still stores it; only the
@@ -159,11 +176,11 @@ export interface CalendarOccurrence {
   readonly taskId: ScheduleId
   readonly sessionId: string
   /** Rule discriminant of the task the occurrence came from. */
-  readonly kind: ScheduleRecord['kind']
+  readonly kind: CalendarScheduleRecord['kind']
   readonly title: string
   /** Canonical UTC instant of this occurrence. */
   readonly startsAt: string
-  readonly status: 'active' | 'inactive'
+  readonly status: CalendarTaskStatus
   /** True when the task repeats; a one-shot task reports `false`. */
   readonly recurring: boolean
 }
@@ -218,7 +235,7 @@ export interface CalendarSnapshot {
   /** Zone used to render all-day dates in this snapshot. */
   readonly timeZone: string
   readonly range: CalendarRange
-  /** Every Schedule task the Host holds, active and inactive. */
+  /** Schedule tasks bound to an existing Session, including paused and ended tasks. */
   readonly tasks: readonly CalendarTask[]
   /** Occurrences derived from `tasks` inside `range`. */
   readonly occurrences: readonly CalendarOccurrence[]
@@ -258,10 +275,22 @@ export type CalendarTaskErrorCode =
   | 'internal_error'
 
 /** Reminder selector accepted by task creation; exactly one member must be present. */
-export type CalendarTaskSelector = Pick<
-  ScheduleCreateRequest,
-  'at' | 'after_seconds' | 'every_seconds' | 'daily' | 'weekly' | 'cron'
->
+export interface CalendarTaskSelector {
+  readonly at?: AtInput
+  readonly after_seconds?: number
+  readonly every_seconds?: number
+  readonly daily?: DailyInput
+  readonly weekly?: WeeklyInput
+  readonly cron?: CronInput
+}
+
+/** Timing edits the Calendar can author; other native rules can be kept unchanged. */
+export type CalendarTimingChange =
+  | { readonly kind: 'at'; readonly at: AtInput }
+  | { readonly kind: 'every'; readonly every_seconds: number }
+  | { readonly kind: 'daily'; readonly daily: DailyInput }
+  | { readonly kind: 'weekly'; readonly weekly: WeeklyInput }
+  | { readonly kind: 'cron'; readonly cron: CronInput }
 
 /** Create request for one Schedule automation bound to an explicit Session. */
 export interface CalendarCreateTaskRequest extends CalendarTaskSelector {
@@ -283,11 +312,13 @@ export interface CalendarUpdateTaskRequest {
   readonly sessionId: string
   readonly id: ScheduleId
   /** Complete `CalendarTask.record` the Client committed when editing began. */
-  readonly expected: ScheduleRecord
+  readonly expected: CalendarScheduleRecord
+  /** Schedule revision from the same task snapshot, when supplied by the Host. */
+  readonly expectedUpdatedAt?: string | null
   readonly title?: string
   readonly prompt?: string
   /** New timing; its kind may differ from the stored record's kind. */
-  readonly change?: ScheduleTimingChange
+  readonly change?: CalendarTimingChange
 }
 
 /** Update outcome: the committed task, or a non-mutating miss or failure. */
@@ -299,6 +330,8 @@ export type CalendarUpdateTaskResult =
 export interface CalendarDeleteTaskRequest {
   readonly sessionId: string
   readonly id: ScheduleId
+  /** Schedule revision from the task snapshot used to confirm deletion. */
+  readonly expectedUpdatedAt?: string | null
 }
 
 /** Delete outcome; a task already absent reports `schedule_not_found`. */

@@ -1,6 +1,6 @@
 /** Locale-bound labels shared by the calendar page, detail, and form. */
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
-import type { ScheduleRecord } from '@deepseek-ai/dsh-schedule/client'
+import type { CalendarScheduleRecord } from '../types.ts'
 import { formatInterval, formatWeekdays, recordTimeZone, type CalendarViewItem } from './calendar-model.ts'
 import { WEEKDAY_KEYS, type CalendarKey } from './locales.ts'
 
@@ -36,7 +36,7 @@ export function sourceBucket(item: CalendarViewItem): 'task' | 'once' | 'subscri
  * @param locale - active locale for weekday and number formatting.
  * @returns the rule label.
  */
-export function ruleLabel(record: ScheduleRecord, t: CalendarTranslate, locale: string): string {
+export function ruleLabel(record: CalendarScheduleRecord, t: CalendarTranslate, locale: string): string {
   switch (record.kind) {
     case 'after':
     case 'at':
@@ -54,10 +54,12 @@ export function ruleLabel(record: ScheduleRecord, t: CalendarTranslate, locale: 
     }
     case 'cron':
       return t('rule.cron', { expression: record.expression })
+    case 'rrule':
+      return t('rule.rrule', { expression: record.rrule })
   }
 }
 
 /** Explicit zone of one record, defaulting when the record stores none. */
-export function recordZone(record: ScheduleRecord, fallback: string): string {
+export function recordZone(record: CalendarScheduleRecord, fallback: string): string {
   return recordTimeZone(record) ?? fallback
 }

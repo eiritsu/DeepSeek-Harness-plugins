@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-tools-connections",
   "description": "Opt-in Brave and Tavily search providers and Firecrawl extraction with a settings page",
-  "version": "0.2.2-rc.1",
+  "version": "0.2.3-alpha.4",
   "publishConfig": {
     "access": "public"
   },
@@ -39,7 +39,7 @@
   },
   "engines": {
     "node": "^22.19.0 || >=24.0.0",
-    "dsh": ">=0.2.0-rc.2 <=0.2.2-rc.1 || >=0.2.0"
+    "dsh": ">=0.2.0-rc.2 <=0.2.3-alpha.4"
   },
   "license": "MIT",
   "dsh": {
@@ -57,11 +57,11 @@
     }
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "workspace:~",
-    "@deepseek-ai/dsh-credentials": "^0.2.1-alpha.1 || ^0.2.1-alpha.2 || ^0.2.1-rc.3 || ^0.2.2-rc.1 || >=0.2.0-rc.2 <0.3.0",
-    "@deepseek-ai/dsh-tools": "^0.2.1-alpha.1 || ^0.2.1-alpha.2 || ^0.2.1-rc.3 || ^0.2.2-rc.1 || >=0.2.0-rc.2 <0.3.0",
-    "@deepseek-ai/dsh-web": "^0.2.1-alpha.1 || ^0.2.1-alpha.2 || ^0.2.1-rc.3 || ^0.2.2-rc.1 || >=0.2.0-rc.2 <0.3.0",
-    "@deepseek-ai/schemastery": "workspace:~"
+    "@deepseek-ai/cordis": "~4.1.0 || ~4.2.0-alpha.3",
+    "@deepseek-ai/dsh-credentials": ">=0.2.0-rc.2 <=0.2.3-alpha.4",
+    "@deepseek-ai/dsh-tools": ">=0.2.0-rc.2 <=0.2.3-alpha.4",
+    "@deepseek-ai/dsh-web": ">=0.2.0-rc.2 <=0.2.3-alpha.4",
+    "@deepseek-ai/schemastery": "~3.19.0 || ~3.20.0-alpha.3"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "workspace:~",

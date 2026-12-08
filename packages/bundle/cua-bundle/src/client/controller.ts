@@ -1,7 +1,7 @@
 /** One query projection for the permission page and activation guidance. */
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
-import type {} from '@deepseek-ai/dsh-cua-bundle/remote'
+import type {} from '@deepseek-ai/dsh-community-cua-bundle/remote'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { CuaApplicationId, CuaApplicationState, CuaSystemPermission, CuaSystemPermissionState } from '../access-types.ts'
@@ -51,7 +51,7 @@ export class PermissionController {
   private epoch = 0
   private sequence = 0
   /** @param remote Generated CUA Remote namespace; failed results are handled with query and action failures. */
-  constructor(private readonly remote: Context['remote']['cuaAccess']) {}
+  constructor(private readonly remote: Context['remote']['communityCuaAccess']) {}
   /**
    * Bind the permission projection to its user actions.
    * @returns Reactive state and controls shared by the page, prompt, and toast host.

@@ -8,8 +8,7 @@
  * through a daylight-saving transition; instant-to-wall-clock conversion uses
  * `Intl` for the requested zone.
  */
-import type { CalendarEntry, CalendarOccurrence, CalendarSnapshot, CalendarSubscription, CalendarTask } from '../types.ts'
-import type { ScheduleRecord, ScheduleTimingChange } from '@deepseek-ai/dsh-schedule/client'
+import type { CalendarEntry, CalendarOccurrence, CalendarScheduleRecord, CalendarSnapshot, CalendarSubscription, CalendarTask, CalendarTaskStatus, CalendarTimingChange } from '../types.ts'
 
 /** Source buckets a user can filter the calendar by. */
 export type CalendarFilter = 'all' | 'task' | 'once' | 'subscription'
@@ -53,7 +52,7 @@ export interface CalendarViewItem {
   readonly startsAt?: string
   readonly allDay: boolean
   readonly recurring: boolean
-  readonly status?: 'active' | 'inactive'
+  readonly status?: CalendarTaskStatus
   readonly sessionId?: string
   readonly color?: string
   readonly subscriptionId?: string
@@ -400,17 +399,17 @@ export function formatInterval(seconds: number, unitLabel: (unit: 'minute' | 'ho
 }
 
 /** Next trigger instant of one stored record. */
-export function recordNextTrigger(record: ScheduleRecord): string {
+export function recordNextTrigger(record: CalendarScheduleRecord): string {
   return record.scheduledAt
 }
 
 /** Explicit zone of one record, when the record kind stores one. */
-export function recordTimeZone(record: ScheduleRecord): string | undefined {
+export function recordTimeZone(record: CalendarScheduleRecord): string | undefined {
   return 'timeZone' in record ? record.timeZone : undefined
 }
 
 /** Convert a stored record into the form's editable rule draft. */
-export function ruleDraftFromRecord(record: ScheduleRecord, fallbackZone: string): CalendarRuleDraft {
+export function ruleDraftFromRecord(record: CalendarScheduleRecord, fallbackZone: string): CalendarRuleDraft {
   const zone = recordTimeZone(record) ?? fallbackZone
   switch (record.kind) {
     case 'after':
@@ -426,8 +425,7 @@ export function ruleDraftFromRecord(record: ScheduleRecord, fallbackZone: string
     case 'every':
       return everyDraft(record.everySeconds)
     case 'cron':
-      // Phase 1 has no cron editor: preserving the native rule lets a title or
-      // instruction edit proceed without replacing the stored schedule.
+    case 'rrule':
       return { kind: 'keep', date: '', time: '09:00', weekdays: [], everyAmount: 1, everyUnit: 'hour' }
   }
 }
@@ -497,7 +495,7 @@ export type CalendarRuleSelector =
  * Convert a validated rule draft into a Schedule timing change.
  * @returns the timing change, or undefined for `keep` (a native rule the form leaves untouched).
  */
-export function ruleDraftToChange(draft: CalendarRuleDraft, zone: string): ScheduleTimingChange | undefined {
+export function ruleDraftToChange(draft: CalendarRuleDraft, zone: string): CalendarTimingChange | undefined {
   switch (draft.kind) {
     case 'at':
       return { kind: 'at', at: { date: draft.date, time: `${draft.time}:00`, time_zone: zone } }

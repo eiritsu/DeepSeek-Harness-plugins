@@ -30,7 +30,7 @@ const systemPermissions = z.object({
 declare module '@deepseek-ai/cordis' {
   interface Context {
     /** Native permission controls and executor-owned application consent. */
-    cuaAccess: CuaAccess
+    communityCuaAccess: CuaAccess
   }
 }
 
@@ -42,7 +42,7 @@ export class CuaAccess extends TypertRemoteService {
    * @param control Serialized native permission dispatch.
    */
   constructor(ctx: Context, private readonly policy: ApplicationAccess,
-    private readonly control: Control) { super(ctx, 'cuaAccess') }
+    private readonly control: Control) { super(ctx, 'communityCuaAccess') }
 
   /** Read PTC execution state separately from native permission checks.
    * @returns Whether the shared runtime retains memory and has an editable profile entry.

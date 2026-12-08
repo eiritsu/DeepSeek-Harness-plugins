@@ -76,7 +76,10 @@ def main():
     output = args.output_directory or root / "bin" / f"darwin-{architecture}"
     subprocess.run(["/usr/bin/xcrun", "swift", "build", "--package-path", str(root),
                     "--scratch-path", str(scratch), "--configuration", "release",
-                    "--product", "dsh-cua-native", "--arch", args.arch], check=True)
+                    "--product", "dsh-cua-native", "--arch", args.arch,
+                    "-Xswiftc", "-file-prefix-map", "-Xswiftc", f"{root}=.",
+                    "-Xswiftc", "-debug-prefix-map", "-Xswiftc", f"{root}=.",
+                    "-Xlinker", "-S"], check=True)
     executable = publish(scratch / "release/dsh-cua-native", output, args.identity, root / "Info.plist")
     print(executable)
 

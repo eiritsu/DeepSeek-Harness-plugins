@@ -8,8 +8,21 @@ import { ComputerUseRegistry } from '../src/registry.ts'
 import { ComputerUseProviderName } from '../src/brand.ts'
 
 import { entryListSchema } from '@deepseek-ai/cordis-plugin-include'
+import { apply, Config } from '../src/index.ts'
 
 describe('cua-bundle self-contained package', () => {
+  it('refuses to mount the Community Remote while official Computer Use is enabled', async () => {
+    for (const officialName of ['@deepseek-ai/dsh-cua-macos', '@deepseek-ai/dsh-cua-bundle']) {
+      const ctx = new Context()
+      ctx.provide('loader', {
+        entries: () => [{ disabled: false, options: { name: officialName } }],
+      })
+      await expect(apply(ctx, Config({}))).rejects.toThrow('Disable the official bundle in this profile')
+      expect(ctx.get('communityCuaAccess')).toBeUndefined()
+      expect(ctx.get('computerUse')).toBeUndefined()
+    }
+  })
+
   it('bundles prebuilt signed native helper receipt for darwin-arm64', () => {
     const root = join(fileURLToPath(new URL('..', import.meta.url)))
     const currentJson = join(root, 'native', 'bin', 'darwin-arm64', 'current.json')
@@ -26,6 +39,7 @@ describe('cua-bundle self-contained package', () => {
     expect(ctx.computerUse).toBeDefined()
     const disposer = ctx.computerUse.register(ComputerUseProviderName('test-cua'))
     expect(ctx.computerUse.providerName).toBe('test-cua')
+    expect(() => ctx.computerUse.register(ComputerUseProviderName('other-cua'))).toThrow('already registered')
     disposer()
     expect(ctx.computerUse.providerName).toBeUndefined()
   })
@@ -38,7 +52,7 @@ describe('cua-bundle self-contained package', () => {
     expect(insertRow).toBeDefined()
     const cuaEntry = insertRow!.insert.find(item => item.id === 'dsh-cua-bundle')
     expect(cuaEntry).toBeDefined()
-    expect(cuaEntry!.name).toBe('@deepseek-ai/dsh-cua-bundle')
+    expect(cuaEntry!.name).toBe('@deepseek-ai/dsh-community-cua-bundle')
 
     const ptcRow = patch.find(row => row.id === 'ptc-runtime') as { config?: { executionMode?: string } } | undefined
     expect(ptcRow).toBeDefined()

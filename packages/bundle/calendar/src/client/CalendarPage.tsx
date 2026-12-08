@@ -75,7 +75,10 @@ export function CalendarPage(props: CalendarPageProps): ReactNode {
 
   const submit = async (submission: TaskFormSubmission) => {
     const result = form?.mode === 'edit' && form.task !== undefined
-      ? await face.updateTask({ ...submission, id: form.task.id, expected: form.task.record })
+      ? await face.updateTask({
+        ...submission, id: form.task.id, expected: form.task.record,
+        ...(form.task.updatedAt === undefined ? {} : { expectedUpdatedAt: form.task.updatedAt }),
+      })
       : await face.createTask(submission)
     if (result.ok) setForm(undefined)
     return result

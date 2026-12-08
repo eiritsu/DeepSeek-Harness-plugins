@@ -1,6 +1,6 @@
 /**
  * Exclusive named registration for the computer-use capability.
- * @module @deepseek-ai/dsh-cua-bundle/registry
+ * @module @deepseek-ai/dsh-community-cua-bundle/registry
  */
 import { Context, Service } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-computer-use'

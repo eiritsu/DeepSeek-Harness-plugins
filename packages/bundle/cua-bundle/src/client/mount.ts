@@ -1,6 +1,6 @@
 /** Optional Computer Use controls mounted through existing plugin-page and overlay slots. */
 import type { Context } from '@deepseek-ai/cordis'
-import type {} from '@deepseek-ai/dsh-cua-bundle/remote'
+import type {} from '@deepseek-ai/dsh-community-cua-bundle/remote'
 import type { TypertRemoteContribution } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
@@ -32,9 +32,9 @@ export const inject = ['remote', 'slots', 'locale', 'configForms']
  */
 export async function mountCuaPermissions(ctx: Context, contribution: TypertRemoteContribution): Promise<() => Promise<void>> {
   const transport = ctx.plugin(async (owner) => { await owner.remote.$mount(contribution) })
-  const ui = ctx.inject(['remote.cuaAccess', 'slots', 'locale'], (ctx) => {
+  const ui = ctx.inject(['remote.communityCuaAccess', 'slots', 'locale'], (ctx) => {
     ctx.effect(() => ctx.locale.register(NS, { en, zh, ja, es, fr, de, ru, pt } as never))
-    const controller = new PermissionController(ctx.remote.cuaAccess)
+    const controller = new PermissionController(ctx.remote.communityCuaAccess)
     const face = controller.face()
     ctx.slots.inject('conversation.composer', () => ctx.slots.register({
       name: 'conversation.composer', priority: -1, locale: NS,
@@ -42,7 +42,7 @@ export async function mountCuaPermissions(ctx: Context, contribution: TypertRemo
       inject: () => ({ resolveText: (text: { en: string; [locale: string]: string }) => ctx.locale.resolveText(text) }),
     }, ApplicationApproval))
     ctx.inject(['pluginChanges'], (scope: Context) => {
-      const changes = (scope as unknown as { pluginChanges: { bundle: (id: string) => { getSnapshot: () => boolean; subscribe: (cb: () => void) => () => void } } }).pluginChanges.bundle('@deepseek-ai/dsh-cua-bundle')
+      const changes = (scope as unknown as { pluginChanges: { bundle: (id: string) => { getSnapshot: () => boolean; subscribe: (cb: () => void) => () => void } } }).pluginChanges.bundle('@deepseek-ai/dsh-community-cua-bundle')
       const synchronize = () => { controller.setChanging(changes.getSnapshot()) }
       synchronize()
       scope.effect(() => {
@@ -56,7 +56,7 @@ export async function mountCuaPermissions(ctx: Context, contribution: TypertRemo
       hooks: { ...face.hooks, cuaDefaultPreset: preset },
       setPtcDefault: () => preset.set('selectedDefault', 'ptc'),
       setPersistentPtc: async () => {
-        const result = await ctx.remote.cuaAccess.enablePersistentPtc(); if (!result.ok) throw result.error
+        const result = await ctx.remote.communityCuaAccess.enablePersistentPtc(); if (!result.ok) throw result.error
         face.refresh()
         return true
       },
@@ -64,10 +64,10 @@ export async function mountCuaPermissions(ctx: Context, contribution: TypertRemo
     ctx.effect(() => () => controller.dispose())
     ctx.on('connection/reset', face.refresh)
     ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
-      name: 'plugins.bundle.config', key: '@deepseek-ai/dsh-cua-bundle', locale: NS, inject: () => settings,
+      name: 'plugins.bundle.config', key: '@deepseek-ai/dsh-community-cua-bundle', locale: NS, inject: () => settings,
     }, PermissionPanel))
     ctx.slots.inject('plugins.bundle.activation', () => ctx.slots.register({
-      name: 'plugins.bundle.activation', key: '@deepseek-ai/dsh-cua-bundle', locale: NS, inject: () => face,
+      name: 'plugins.bundle.activation', key: '@deepseek-ai/dsh-community-cua-bundle', locale: NS, inject: () => face,
     }, PermissionSetup))
     ctx.slots.inject('shell.overlay', () => ctx.slots.register({
       name: 'shell.overlay', id: 'cua-permission-outcome', locale: NS, inject: () => face,

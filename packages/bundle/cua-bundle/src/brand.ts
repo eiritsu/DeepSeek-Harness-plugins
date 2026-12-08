@@ -1,4 +1,4 @@
-/** Computer-use provider identities. @module @deepseek-ai/dsh-computer-use/brand */
+/** Computer-use provider identities. @module @deepseek-ai/dsh-community-cua-bundle/brand */
 
 import type { Branded } from '@deepseek-ai/dsh-brand'
 

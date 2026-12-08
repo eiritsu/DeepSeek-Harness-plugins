@@ -1,18 +1,16 @@
 /** Schedule service delegation and bounded occurrence derivation. */
 import type { Context } from '@deepseek-ai/cordis'
-import type { SessionId } from '@deepseek-ai/dsh-session'
 import {
   ScheduleId,
-  isRecurringScheduleRecord,
   resolveRecurringOccurrence,
 } from '@deepseek-ai/dsh-schedule'
 import type {
   RecurringScheduleRecord,
   ScheduleCatalogEntry,
   ScheduleId as ScheduleIdType,
-  ScheduleRecord,
 } from '@deepseek-ai/dsh-schedule/client'
-import type { CalendarOccurrence, CalendarTask } from './types.ts'
+import type { SharedScheduleEntry } from './schedule-host.ts'
+import type { CalendarOccurrence, CalendarScheduleRecord, CalendarTask, CalendarTaskStatus } from './types.ts'
 
 /** Message shown when a task method runs without the Host Schedule service. */
 export const SCHEDULE_UNAVAILABLE_MESSAGE =
@@ -32,22 +30,39 @@ export function scheduleService(ctx: Context): Context['schedule'] | undefined {
 }
 
 /**
- * Project one catalog entry into the value a Client renders, keeping the bare
- * record separate so a Client can hand it back as a compare-and-update
- * `expected` value without stripping members.
- * @param entry - Catalog entry the Host Schedule service returned.
+ * Project a Session-bound catalog entry into the Calendar view.
+ * @param entry - Flat Schedule catalog entry from either service API.
  * @param occurrenceError - Why no occurrence was derived, when expansion failed.
- * @returns the Client-facing task.
+ * @returns The Calendar task, or undefined for a target that still creates Sessions.
  */
-export function toTask(entry: ScheduleCatalogEntry, occurrenceError?: string): CalendarTask {
+export function toTask(entry: ScheduleCatalogEntry, occurrenceError?: string): CalendarTask
+export function toTask(entry: SharedScheduleEntry, occurrenceError?: string): CalendarTask | undefined
+export function toTask(entry: ScheduleCatalogEntry | SharedScheduleEntry, occurrenceError?: string): CalendarTask | undefined {
+  if ('target' in entry) {
+    const {
+      target, status, lastDelivery, updatedAt, createdAt: _createdAt, involvedSessionIds: _involvedSessionIds,
+      executionActive: _executionActive, deliveryFloorEndsAt: _deliveryFloorEndsAt, ...record
+    } = entry
+    if (target.kind !== 'session') return undefined
+    return calendarTask(record, target.sessionId, status === 'ended' ? 'inactive' : status, lastDelivery, occurrenceError, updatedAt ?? null)
+  }
   const { sessionId, status, lastDelivery, ...record } = entry
+  return calendarTask(record, sessionId, status, lastDelivery, occurrenceError)
+}
+
+function calendarTask(
+  record: CalendarScheduleRecord,
+  sessionId: string,
+  status: CalendarTaskStatus,
+  lastDelivery: CalendarTask['lastDelivery'],
+  occurrenceError: string | undefined,
+  updatedAt?: string | null,
+): CalendarTask {
   return {
-    id: entry.id,
-    sessionId,
-    status,
+    id: record.id, sessionId, status, record,
     ...(lastDelivery === undefined ? {} : { lastDelivery }),
-    record: record,
     ...(occurrenceError === undefined ? {} : { occurrenceError }),
+    ...(updatedAt === undefined ? {} : { updatedAt }),
   }
 }
 
@@ -83,7 +98,7 @@ export interface OccurrenceDerivation {
  * @returns the derived occurrences, per-task failures, and the truncation flag.
  */
 export function deriveOccurrences(
-  entries: readonly ScheduleCatalogEntry[],
+  entries: readonly CalendarTask[],
   from: number,
   to: number,
   bounds: OccurrenceBounds,
@@ -126,8 +141,8 @@ interface TaskOccurrences {
  * @param limit - Largest accepted number of occurrences from this task.
  * @returns the occurrences in ascending order, and whether the cap stopped them.
  */
-function occurrencesOf(entry: ScheduleCatalogEntry, from: number, to: number, limit: number): TaskOccurrences {
-  const record: ScheduleRecord = entry
+function occurrencesOf(entry: CalendarTask, from: number, to: number, limit: number): TaskOccurrences {
+  const record = entry.record
   const start = Date.parse(record.scheduledAt)
   // A stored record whose target cannot be read is reported on the task rather
   // than dropped, so the page shows why it has no occurrences.
@@ -135,14 +150,14 @@ function occurrencesOf(entry: ScheduleCatalogEntry, from: number, to: number, li
     return { items: [], truncated: false, reason: 'The stored schedule target is not a readable instant.' }
   }
   if (start >= to) return { items: [], truncated: false }
-  if (!isRecurringScheduleRecord(record) || entry.status === 'inactive') {
+  if (record.kind === 'after' || record.kind === 'at' || entry.status !== 'active') {
     return { items: start >= from ? [occurrence(record, entry.sessionId, start, false, entry.status)] : [], truncated: false }
   }
-  let current: RecurringScheduleRecord = record
+  let current = record
   if (start < from) {
     // One call returns the latest occurrence at or before the range and the
     // first after it, so a rule anchored long in the past is reached in O(1).
-    const first = resolveRecurringOccurrence(current, from)
+    const first = resolveHostOccurrence(current, from)
     const anchor = Date.parse(first.occurrenceAt) >= from ? first.occurrenceAt : first.nextScheduledAt
     if (anchor === undefined) return { items: [], truncated: false }
     current = { ...current, scheduledAt: anchor }
@@ -152,7 +167,7 @@ function occurrencesOf(entry: ScheduleCatalogEntry, from: number, to: number, li
     const at = Date.parse(current.scheduledAt)
     if (at >= to) return { items, truncated: false }
     items.push(occurrence(current, entry.sessionId, at, true, entry.status))
-    const next = resolveRecurringOccurrence(current, at).nextScheduledAt
+    const next = resolveHostOccurrence(current, at).nextScheduledAt
     if (next === undefined) return { items, truncated: false }
     current = { ...current, scheduledAt: next }
   }
@@ -169,11 +184,11 @@ function occurrencesOf(entry: ScheduleCatalogEntry, from: number, to: number, li
  * @returns the occurrence.
  */
 function occurrence(
-  record: ScheduleRecord,
-  sessionId: SessionId,
+  record: CalendarScheduleRecord,
+  sessionId: string,
   at: number,
   recurring: boolean,
-  status: 'active' | 'inactive',
+  status: CalendarTaskStatus,
 ): CalendarOccurrence {
   return {
     taskId: record.id,
@@ -194,3 +209,12 @@ function occurrence(
 export function asScheduleId(value: string): ScheduleIdType {
   return ScheduleId(value)
 }
+
+/** Both published Hosts handle RRULE in the same resolver; the fork never stores this kind. */
+const resolveHostOccurrence: (
+  record: RecurringScheduleRecord | Extract<CalendarScheduleRecord, { kind: 'rrule' }>,
+  acceptedAt: number,
+) => ReturnType<typeof resolveRecurringOccurrence> = resolveRecurringOccurrence as (
+  record: CalendarScheduleRecord,
+  acceptedAt: number,
+) => ReturnType<typeof resolveRecurringOccurrence>

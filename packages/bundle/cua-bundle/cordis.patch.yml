@@ -1,7 +1,7 @@
 # 开箱即用的 macOS Computer Use 及其原生权限装配与 PTC 持久化配置
 - insert:
     - id: dsh-cua-bundle
-      name: '@deepseek-ai/dsh-cua-bundle'
+      name: '@deepseek-ai/dsh-community-cua-bundle'
       disabled: !!js process.platform !== 'darwin'
       config:
         agentPreset: ptc

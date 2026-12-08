@@ -3,11 +3,10 @@ import { Service } from '@deepseek-ai/cordis'
 import type { Context } from '@deepseek-ai/cordis'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import { SessionId } from '@deepseek-ai/dsh-session'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { ScheduleInputError } from '@deepseek-ai/dsh-schedule'
 import type {} from '@deepseek-ai/dsh-api-session-controller'
 import type {} from '@deepseek-ai/dsh-workspace'
-import type { ScheduleCatalogEntry } from '@deepseek-ai/dsh-schedule/client'
 import type { Domain } from '@deepseek-ai/dsh-storage-domain'
 import { MAX_CALENDAR_RANGE_DAYS, MIN_CALENDAR_RANGE_MINUTES } from './client-api.ts'
 import { Config } from './config.ts'
@@ -15,6 +14,7 @@ import { hostNow, hostTimeZone, isSupportedTimeZone } from './clock.ts'
 import { deleteEntry, resolveEntries, saveLocalEntry } from './entries.ts'
 import { calendarDomain } from './storage.ts'
 import { SubscriptionStore } from './subscriptions.ts'
+import { calendarSchedule, scheduleTiming } from './schedule-host.ts'
 import { SCHEDULE_UNAVAILABLE_MESSAGE, asScheduleId, deriveOccurrences, scheduleService, toTask } from './tasks.ts'
 import type {
   CalendarAddSubscriptionRequest,
@@ -145,9 +145,11 @@ export class CalendarService extends TypertRemoteService {
     if (!isSupportedTimeZone(zone)) throw new Error(`"${zone}" is not a time zone this runtime can render.`)
     const config = this.bounds
     const domain = await this.domain()
-    const service = scheduleService(this.ctx)
-    const catalog: ScheduleCatalogEntry[] = service === undefined ? [] : await service.catalog()
-    const derived = deriveOccurrences(catalog, from, to, {
+    const schedule = calendarSchedule(this.ctx)
+    const tasks = schedule === undefined ? [] : schedule.kind === 'shared'
+      ? (await schedule.service.catalog()).flatMap(entry => toTask(entry) ?? [])
+      : (await schedule.service.catalog()).map(entry => toTask(entry))
+    const derived = deriveOccurrences(tasks, from, to, {
       perTask: config.maxOccurrencesPerTask.get(),
       total: config.maxOccurrences.get(),
     })
@@ -158,7 +160,10 @@ export class CalendarService extends TypertRemoteService {
       hostTimeZone: hostZone,
       timeZone: zone,
       range: { start: request.rangeStart, end: request.rangeEnd },
-      tasks: catalog.map(entry => toTask(entry, derived.errors.get(entry.id))),
+      tasks: tasks.map((task) => {
+        const occurrenceError = derived.errors.get(task.id)
+        return occurrenceError === undefined ? task : { ...task, occurrenceError }
+      }),
       occurrences: derived.occurrences,
       occurrencesTruncated: derived.truncated,
       entries: entries.entries,
@@ -166,7 +171,7 @@ export class CalendarService extends TypertRemoteService {
       subscriptions: store.list(),
       importedCalendars: store.listImported(),
       selectableSessions: await this.selectableSessions(),
-      serviceAvailable: service !== undefined,
+      serviceAvailable: schedule !== undefined,
     }
   }
 
@@ -239,8 +244,8 @@ export class CalendarService extends TypertRemoteService {
    */
   @Remote('createTask')
   async createTask(request: CalendarCreateTaskRequest): Promise<CalendarCreateTaskResult> {
-    const service = scheduleService(this.ctx)
-    if (service === undefined) return unavailable()
+    const schedule = calendarSchedule(this.ctx)
+    if (schedule === undefined) return unavailable()
     const sessionId = brandString<SessionId>(request.sessionId)
     const selectable = (await this.selectableSessions()).some(session => session.id === request.sessionId)
     if (!selectable) {
@@ -250,107 +255,95 @@ export class CalendarService extends TypertRemoteService {
         message: 'That Session is not listed by this Harness, so a reminder could never reach it. Pick a listed Session.',
       }
     }
-    const selectors = (['at', 'after_seconds', 'every_seconds', 'daily', 'weekly', 'cron'] as const)
-      .filter(name => request[name] !== undefined)
-    if (selectors.length !== 1) {
+    const timing = scheduleTiming(request)
+    if (timing === undefined) {
       return { ok: false, code: 'invalid_selector', message: 'Exactly one reminder timing must be selected.' }
     }
     try {
-      const createOptions = {
-        title: request.title,
-        prompt: request.prompt,
-        ...(request.at === undefined ? {} : { at: request.at }),
-        ...(request.after_seconds === undefined ? {} : { after_seconds: request.after_seconds }),
-        ...(request.every_seconds === undefined ? {} : { every_seconds: request.every_seconds }),
-        ...(request.daily === undefined ? {} : { daily: request.daily }),
-        ...(request.weekly === undefined ? {} : { weekly: request.weekly }),
-        ...(request.cron === undefined ? {} : { cron: request.cron }),
+      if (schedule.kind === 'shared') {
+        const entry = await schedule.service.create({
+          title: request.title, prompt: request.prompt, timing, target: { kind: 'session', sessionId },
+        })
+        const task = toTask(entry)
+        return task === undefined ? taskMiss('internal_error') : { ok: true, task }
       }
-      type SingleArgCreate = (o: typeof createOptions & { sessionId: SessionId }) => Promise<{ id: string }>
-      type TwoArgCreate = (s: SessionId, o: typeof createOptions) => Promise<{ id: string }>
-      const svc = service as unknown as { create: TwoArgCreate & SingleArgCreate }
-      let record: { id: string }
-      try {
-        record = await svc.create(sessionId, createOptions)
-      } catch (err: unknown) {
-        if (err instanceof TypeError || (err instanceof Error && (err.message.includes('argument') || err.message.includes('undefined')))) {
-          record = await svc.create({ sessionId, ...createOptions })
-        } else {
-          throw err
-        }
-      }
-      const catalog = await service.catalog()
-      const created = catalog.find(entry => entry.id === record.id)
-      if (created === undefined) {
-        return { ok: false, code: 'internal_error', message: 'The created task is not readable from the catalog.' }
-      }
-      return { ok: true, task: toTask(created) }
+      const record = await schedule.service.create(sessionId, request)
+      const entry = (await schedule.service.catalog()).find(task => task.id === record.id)
+      return entry === undefined ? taskMiss('internal_error') : { ok: true, task: toTask(entry) }
     } catch (error: unknown) {
       return inputFailure(error)
     }
   }
 
   /**
-   * Update one task's name, instruction, or timing.
-   * @param request - Task binding, the record the Client committed, and the change.
-   * @returns the committed task, or the reason nothing changed.
+   * Update one task within its existing Session binding and reject stale edits.
+   * @param request - Task binding, observed record or revision, and the change.
+   * @returns The committed task, or the reason nothing changed.
    */
   @Remote('updateTask')
   async updateTask(request: CalendarUpdateTaskRequest): Promise<CalendarUpdateTaskResult> {
-    const service = scheduleService(this.ctx)
-    if (service === undefined) return unavailable()
+    const schedule = calendarSchedule(this.ctx)
+    if (schedule === undefined) return unavailable()
+    const id = asScheduleId(request.id)
+    const sessionId = brandString<SessionId>(request.sessionId)
+    const { title, prompt, change, expected, expectedUpdatedAt } = request
     try {
-      const updatePayload = {
-        sessionId: brandString<SessionId>(request.sessionId),
-        id: asScheduleId(request.id),
-        expected: request.expected,
-        ...(request.title === undefined ? {} : { title: request.title }),
-        ...(request.prompt === undefined ? {} : { prompt: request.prompt }),
-        ...(request.change === undefined ? {} : { change: request.change }),
+      if (schedule.kind === 'shared') {
+        const current = await schedule.service.view({ id })
+        if ('code' in current || current.target.kind !== 'session' || current.target.sessionId !== sessionId) {
+          return taskMiss('schedule_not_found')
+        }
+        if (expectedUpdatedAt === undefined) return taskMiss('schedule_conflict')
+        if (current.status === 'ended') return taskMiss('schedule_ended')
+        const patch = {
+          ...(title === undefined ? {} : { title }),
+          ...(prompt === undefined ? {} : { prompt }),
+          ...(change === undefined ? {} : { timing: change }),
+        }
+        const result = await schedule.service.edit({ id, action: 'update', expectedUpdatedAt, patch })
+        if ('code' in result) return taskMiss(result.code)
+        if ('deleted' in result) return taskMiss('internal_error')
+        const task = toTask(result)
+        return task === undefined ? taskMiss('internal_error') : { ok: true, task }
       }
-      const maybeEdit = (service as unknown as { edit?: (payload: unknown) => Promise<unknown> }).edit
-      const result = typeof maybeEdit === 'function'
-        ? await maybeEdit.call(service, updatePayload) as { code?: string; record?: unknown }
-        : await service.update(updatePayload)
-      if (!('record' in result)) {
-        return { ok: false, code: (result.code ?? 'schedule_conflict') as CalendarUpdateTaskResult & { ok: false } extends { code: infer C } ? C : never, message: describeUpdateMiss(result.code ?? 'schedule_conflict') }
-      }
-      const catalog = await service.catalog()
-      const updated = catalog.find(entry => entry.id === request.id)
-      if (updated === undefined) {
-        return { ok: false, code: 'internal_error', message: 'The updated task is not readable from the catalog.' }
-      }
-      return { ok: true, task: toTask(updated) }
+      if (expected.kind === 'rrule') return taskMiss('schedule_conflict')
+      const result = await schedule.service.update({
+        sessionId, id, expected,
+        ...(title === undefined ? {} : { title }),
+        ...(prompt === undefined ? {} : { prompt }),
+        ...(change === undefined ? {} : { change }),
+      })
+      if ('code' in result) return taskMiss(result.code)
+      const entry = (await schedule.service.catalog()).find(task => task.id === id)
+      return entry === undefined ? taskMiss('internal_error') : { ok: true, task: toTask(entry) }
     } catch (error: unknown) {
       return inputFailure(error)
     }
   }
 
   /**
-   * Delete one task.
-   * @param request - Task binding and identity.
-   * @returns whether that Session owned a deleted task.
+   * Delete one task still bound to the specified Session.
+   * @param request - Task binding, identity, and observed revision when available.
+   * @returns Whether the selected task was deleted.
    */
   @Remote('deleteTask')
   async deleteTask(request: CalendarDeleteTaskRequest): Promise<CalendarDeleteTaskResult> {
-    const service = scheduleService(this.ctx)
-    if (service === undefined) return unavailable()
+    const schedule = calendarSchedule(this.ctx)
+    if (schedule === undefined) return unavailable()
     const id = asScheduleId(request.id)
-    const deletePayload = { sessionId: brandString<SessionId>(request.sessionId), id }
-    const maybeDelete = (service as unknown as { delete?: (payload: unknown) => Promise<{ deleted: boolean }> }).delete
-    type MaybeEdit = (payload: unknown) => Promise<{ deleted?: boolean; ok?: boolean; code?: string }>
-    const maybeEdit = (service as unknown as { edit?: MaybeEdit }).edit
-    let deleted = false
-    if (typeof maybeDelete === 'function') {
-      const result = await maybeDelete.call(service, deletePayload)
-      deleted = !!result.deleted
-    } else if (typeof maybeEdit === 'function') {
-      const result = await maybeEdit.call(service, { ...deletePayload, delete: true })
-      deleted = !('code' in result)
+    const sessionId = brandString<SessionId>(request.sessionId)
+    if (schedule.kind === 'shared') {
+      const current = await schedule.service.view({ id })
+      if ('code' in current || current.target.kind !== 'session' || current.target.sessionId !== sessionId) {
+        return taskMiss('schedule_not_found')
+      }
+      if (request.expectedUpdatedAt === undefined) return taskMiss('schedule_conflict')
+      const result = await schedule.service.edit({ id, action: 'delete', expectedUpdatedAt: request.expectedUpdatedAt })
+      if ('code' in result) return taskMiss(result.code)
+      return 'deleted' in result && result.deleted ? { ok: true, id } : taskMiss('internal_error')
     }
-    return deleted
-      ? { ok: true, id }
-      : { ok: false, code: 'schedule_not_found', message: 'That task no longer exists.' }
+    const result = await schedule.service.delete({ sessionId, id })
+    return result.deleted ? { ok: true, id } : taskMiss(result.code)
   }
 
   /**
@@ -527,11 +520,15 @@ function inputFailure(error: unknown): { readonly ok: false; readonly code: Cale
 }
 
 /**
- * Describe one non-mutating update outcome.
+ * Report one non-mutating task outcome.
  * @param code - Why the update did not commit.
  * @returns a message the Client shows in place of the generic code text.
  */
-function describeUpdateMiss(code: CalendarTaskErrorCode): string {
+function taskMiss(code: CalendarTaskErrorCode): { readonly ok: false; readonly code: CalendarTaskErrorCode; readonly message: string } {
+  return { ok: false, code, message: describeTaskMiss(code) }
+}
+
+function describeTaskMiss(code: CalendarTaskErrorCode): string {
   switch (code) {
     case 'schedule_not_found': return 'That task no longer exists.'
     case 'schedule_ended': return 'That task has already ended and can no longer be changed.'
@@ -544,7 +541,7 @@ function describeUpdateMiss(code: CalendarTaskErrorCode): string {
     case 'not_future':
     case 'time_out_of_range':
     case 'frequency_too_high':
-    case 'internal_error':
+    case 'internal_error': return 'The committed task could not be read from Schedule.'
     case 'service-unavailable':
     case 'session_not_found': return 'The task could not be changed.'
     default: return assertNever(code)

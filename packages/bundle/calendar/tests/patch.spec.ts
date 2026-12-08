@@ -47,12 +47,14 @@ describe('calendar bundle manifest', () => {
       name: string
       version: string
       main: string
+      engines: { dsh: string }
       exports: Record<string, unknown>
       files: string[]
       dsh: { bundle: { patch: string }; client: { platform: string } }
     }
     expect(manifest.name).toBe('@deepseek-ai/dsh-calendar')
-    expect(manifest.version).toBe('0.2.2-rc.1')
+    expect(manifest.version).toBe('0.2.3-alpha.4')
+    expect(manifest.engines.dsh).toBe('>=0.2.2-rc.1 <=0.2.3-alpha.4')
     expect(manifest.main).toBe('lib/index.js')
     expect(manifest.dsh.bundle.patch).toBe('./cordis.patch.yml')
     expect(manifest.dsh.client.platform).toBe('web')
@@ -81,7 +83,7 @@ describe('calendar bundle manifest', () => {
     // provider's own domain tables — so the installed Host must resolve the
     // provider's instance rather than a duplicate copy under this package.
     for (const runtime of ['@deepseek-ai/dsh-typert-protocol', '@deepseek-ai/dsh-schedule', '@deepseek-ai/dsh-storage-domain']) {
-      expect(manifest.peerDependencies[runtime], `missing peer ${runtime}`).toBeDefined()
+      expect(manifest.peerDependencies[runtime]).toBe('>=0.2.2-rc.1 <=0.2.3-alpha.4')
       expect(manifest.devDependencies[runtime], `missing dev link ${runtime}`).toBeDefined()
       expect(manifest.dependencies[runtime], `${runtime} must not be an ordinary dependency`).toBeUndefined()
     }

@@ -6,12 +6,12 @@ import { withFileLock } from '@deepseek-ai/dsh-atomic-write'
 import type { Context } from '@deepseek-ai/cordis'
 import Schema from '@deepseek-ai/schemastery'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { ComputerUseProviderName } from '@deepseek-ai/dsh-computer-use/brand'
 import { admitEncodedImages } from '@deepseek-ai/dsh-attachment'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import { z } from 'zod'
+import { ComputerUseProviderName } from './brand.ts'
 import { NativeClient, NativeError, type NativeClientConfig, type NativeChannelFactory } from './native-client.ts'
 import { CuaPermissionStore } from './permission-store.ts'
 import { ApplicationAuthorizationResult, installCuaAccess } from './access.ts'
@@ -139,10 +139,14 @@ async function screenshotStore(ctx: Context, execution: Readonly<CuaExecution>) 
   const info = await llm.resolveModelInfo(provider, model, execution.signal)
   execution.signal.throwIfAborted()
   if (!info.inputModalities?.includes('image')) throw new Error(`CUA screenshots require model "${model}" to declare image input`)
-  type ImageTargeting = { imageRequestTarget: (p: string, m: string, img: ImageAttachmentRef) => unknown }
+  type ImageTargeting = { imageRequestTarget?: (p: string, m: string, img: ImageAttachmentRef) => unknown }
   return {
     attachments,
-    target: (image: ImageAttachmentRef) => (llm as unknown as ImageTargeting).imageRequestTarget(provider, model, image) as never,
+    target: (image: ImageAttachmentRef) => {
+      const targeting = (llm as unknown as ImageTargeting).imageRequestTarget
+      if (typeof targeting === 'function') return targeting.call(llm, provider, model, image) as never
+      return { width: image.width, height: image.height, maxBytes: 5 * 1024 * 1024 } as never
+    },
   }
 }
 
@@ -169,10 +173,6 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
     maxRequestBytes: config.maxRequestBytes, maxResponseBytes: config.maxResponseBytes, graceMs: config.graceMs,
     textEventIntervalMs: config.textEventIntervalMs, maxClickHoldMs: config.maxClickHoldMs,
   }
-  const access = installCuaAccess(ctx, {
-    native, createChannel: backend.createChannel,
-    store: new CuaPermissionStore(ctx, config.allowedApps.map(grant => ({ ...grant, id: grant.id as CuaApplicationId })), config.timeoutMs),
-  })
   const clients = new Map<Agent, NativeClient>()
   const lifetime = new AbortController()
   const pending = new Map<Promise<unknown>, Agent>()
@@ -183,33 +183,38 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
     coordinates: CuaCoordinates
   }>()
   const closedOwners = new WeakSet<Agent>()
-  function ownerFor(agent: Agent) {
-    if (closedOwners.has(agent) || ctx.agents.get(agent.id) !== agent) throw new Error('dsh-cua agent has been disposed')
-    const existing = ownerCleanups.get(agent)
-    if (existing) return existing
-    const controller = new AbortController()
-    let closing: Promise<void> | undefined
-    const close = (): Promise<void> => {
-      closedOwners.add(agent)
-      controller.abort()
-      return closing ??= Promise.resolve().then(async () => {
-        try {
-          await clients.get(agent)?.dispose()
-        } finally {
-          await Promise.allSettled([...pending].filter(([, owner]) => owner === agent).map(([task]) => task))
-          clients.delete(agent)
-          access.forget(agent)
-          ownerCleanups.delete(agent)
-        }
-      })
-    }
-    const release = agent.ctx.effect(() => close, 'dsh-cua.agent')
-    const owner = { close, release, signal: controller.signal, coordinates: new CuaCoordinates() }
-    ownerCleanups.set(agent, owner)
-    return owner
-  }
   ctx.effect(function* () {
     yield ctx.computerUse.register(ComputerUseProviderName('dsh-cua'))
+    const allowedApps = config.allowedApps.map(grant => ({ ...grant, id: grant.id as CuaApplicationId }))
+    const access = installCuaAccess(ctx, {
+      native, createChannel: backend.createChannel,
+      store: new CuaPermissionStore(ctx, allowedApps, config.timeoutMs),
+    })
+    function ownerFor(agent: Agent) {
+      if (closedOwners.has(agent) || ctx.agents.get(agent.id) !== agent) throw new Error('dsh-cua agent has been disposed')
+      const existing = ownerCleanups.get(agent)
+      if (existing) return existing
+      const controller = new AbortController()
+      let closing: Promise<void> | undefined
+      const close = (): Promise<void> => {
+        closedOwners.add(agent)
+        controller.abort()
+        return closing ??= Promise.resolve().then(async () => {
+          try {
+            await clients.get(agent)?.dispose()
+          } finally {
+            await Promise.allSettled([...pending].filter(([, owner]) => owner === agent).map(([task]) => task))
+            clients.delete(agent)
+            access.forget(agent)
+            ownerCleanups.delete(agent)
+          }
+        })
+      }
+      const release = agent.ctx.effect(() => close, 'dsh-cua.agent')
+      const owner = { close, release, signal: controller.signal, coordinates: new CuaCoordinates() }
+      ownerCleanups.set(agent, owner)
+      return owner
+    }
     yield async () => {
       lifetime.abort()
       const permissions = Promise.allSettled([access.dispose()])
@@ -335,7 +340,7 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
 Persistent PTC initialization:
 
 \`\`\`ts
-var { connectCua } = await import(${JSON.stringify(new URL('../lib/bridge.js', import.meta.url).href)});
+var { connectCua } = await import(${JSON.stringify(import.meta.resolve('@deepseek-ai/dsh-community-cua-bundle/bridge'))});
 var cua = connectCua(() => tools.cua, text => console.log(text));
 \`\`\``
       },
@@ -395,8 +400,18 @@ const DESCRIPTION = 'Inspect macOS permissions, select an application and window
 /**
  * Main host entry point: prepares the signed native macOS helper, mounts CuaAccess Typert remote
  * service, registers the CUA tool, and automatically ensures persistent PTC runtime configuration.
+ * @param ctx Community provider context.
+ * @param config Validated provider configuration.
+ * @throws When an official Computer Use row is enabled in the same Loader.
  */
 export async function apply(ctx: Context, config: CuaConfig): Promise<void> {
+  const official = new Set(['@deepseek-ai/dsh-cua', '@deepseek-ai/dsh-cua-bundle', '@deepseek-ai/dsh-cua-macos', '@deepseek-ai/dsh-cua-windows'])
+  for (const entry of ctx.get('loader')?.entries() ?? []) {
+    if (!entry.disabled && official.has(entry.options.name)) {
+      throw new Error('Community Computer Use cannot run with official Computer Use enabled. Disable the official bundle in this profile, then restart the host.')
+    }
+  }
+
   // 1. Ensure computerUse registry is available
   if (!ctx.get('computerUse')) {
     new ComputerUseRegistry(ctx)

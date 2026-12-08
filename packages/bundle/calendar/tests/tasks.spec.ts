@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { deriveOccurrences, toTask } from '../src/tasks.ts'
+import { deriveOccurrences as deriveTaskOccurrences, toTask } from '../src/tasks.ts'
 import type { ScheduleCatalogEntry, ScheduleRecord } from '@deepseek-ai/dsh-schedule/client'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { ScheduleId } from '@deepseek-ai/dsh-schedule'
@@ -42,6 +42,10 @@ function once(id: string, scheduledAt: string, status: 'active' | 'inactive' = '
     sessionId: SessionId('s-1'),
     status,
   }
+}
+
+function deriveOccurrences(entries: ScheduleCatalogEntry[], from: number, to: number, bounds: Parameters<typeof deriveTaskOccurrences>[3]) {
+  return deriveTaskOccurrences(entries.map(entry => toTask(entry)), from, to, bounds)
 }
 
 /** An October window. */

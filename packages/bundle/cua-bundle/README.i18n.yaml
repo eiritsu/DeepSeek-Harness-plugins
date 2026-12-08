@@ -1,0 +1,40 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/bundle/cua-bundle/README.md
+/:
+  en: 6453ef90920222ff
+  zh: 38410fc39a145882
+/deepseek-ai-dsh-community-cua-bundle:
+  en: 0f5120cee76d3d92
+  zh: c5840ec8ba24fc77
+/deepseek-ai-dsh-community-cua-bundle/summary:
+  en: f4d894e69c1d20d5
+  zh: c3ef566de6e3de44
+/deepseek-ai-dsh-community-cua-bundle/table-of-contents:
+  en: 3460b3e585e0c020
+  zh: e4d965dfbf7dd9dc
+/deepseek-ai-dsh-community-cua-bundle/use-this-package:
+  en: 836ba440cabedada
+  zh: 94b6ddd92ba513d4
+/deepseek-ai-dsh-community-cua-bundle/understand-the-implementation:
+  en: f44a209391f9e1a5
+  zh: e88795fdf6ecb09e
+/deepseek-ai-dsh-community-cua-bundle/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-community-cua-bundle/model-experience/computer-use:
+  en: 8bb3d1808e89fb01
+  zh: c6010383fd81a6bf
+/deepseek-ai-dsh-community-cua-bundle/model-experience/computer-use/what-the-model-sees:
+  en: 0d7dbf53ffd40732
+  zh: 7c455048117db75b
+/deepseek-ai-dsh-community-cua-bundle/model-experience/computer-use/token-effect:
+  en: 43b6993e3797077f
+  zh: cee34d9cce7530b0
+/deepseek-ai-dsh-community-cua-bundle/model-experience/computer-use/kv-cache-effect:
+  en: 6104f83198af5954
+  zh: 800352a513b54cc1
+/deepseek-ai-dsh-community-cua-bundle/known-limitations-and-deferred-work:
+  en: 4d95caa7b3c89632
+  zh: 06d1e2b1d5142791

@@ -2,6 +2,8 @@
 
 English | [中文](README.zh.md)
 
+The Host bundle loads on Harness `0.2.2-rc.1` and `0.2.3-alpha.4`. It registers search providers; choose a provider explicitly to use it for `web_search`.
+
 ## Quick Start
 
 1. **Open Settings**: Navigate to **Tools & Connections** under the **Plugins** list.
