@@ -2,7 +2,7 @@
 
 [English](README.md) | 中文
 
-本仓库由 Eiritsu 维护，用于分发 DeepSeek Harness 可选插件。Release `v0.2.3-alpha.4.20261208.1` 已将 `@deepseek-ai/dsh-calendar`、`@deepseek-ai/dsh-tools-connections` 与 `@deepseek-ai/dsh-community-cua-bundle` 升级支持 **0.2.3-alpha.4** 并保持向下兼容；其余五个插件适用于 **0.2.2-rc.1**、**0.2.2-alpha.2**、**0.2.1-rc.5**、**0.2.1-rc.3**、**0.2.1-alpha.1** 与 **0.2.1-alpha.2** 发行版（`>=0.2.0-rc.2 <0.3.0`）。请安装与支持的 Harness 发行版相匹配的插件。
+本仓库由 Eiritsu 维护，用于分发 DeepSeek Harness 可选插件。Release `v0.2.3-alpha.4.20261208.1` 已将 `@deepseek-ai/dsh-calendar`、`@deepseek-ai/dsh-tools-connections` 与 `@deepseek-ai/dsh-community-cua-bundle` 升级并新增 `@deepseek-ai/dsh-memory` 支持 **0.2.3-alpha.4** 并保持向下兼容；其余五个插件适用于 **0.2.2-rc.1**、**0.2.2-alpha.2**、**0.2.1-rc.5**、**0.2.1-rc.3**、**0.2.1-alpha.1** 与 **0.2.1-alpha.2** 发行版（`>=0.2.0-rc.2 <0.3.0`）。请安装与支持的 Harness 发行版相匹配的插件。
 
 ## 安装插件
 
@@ -48,12 +48,13 @@ pnpm dsh web
 
 ## 可安装组合包
 
-每行列出用于阅读源码的源码目录和可直接复制的安装 URL。以下八个是本仓库自行维护并单独发布的插件：其中 Calendar（`>=0.2.2-rc.1 <=0.2.3-alpha.4`）、工具与连接（`>=0.2.0-rc.2 <=0.2.3-alpha.4`）和 macOS Computer Use（`@deepseek-ai/dsh-community-cua-bundle`，`>=0.2.0-rc.2 <=0.2.3-alpha.4`）为 `0.2.3-alpha.4` 版本，其余五个插件维持 `0.2.2-rc.1` 版本（兼容 `0.2.1-alpha.1` 至 `0.2.2-rc.1`）。历史实验包不再列为当前的独立安装项。
+每行列出用于阅读源码的源码目录和可直接复制的安装 URL。以下九个是本仓库自行维护并单独发布的插件：其中 Calendar（`>=0.2.2-rc.1 <=0.2.3-alpha.4`）、工具与连接（`>=0.2.0-rc.2 <=0.2.3-alpha.4`）、macOS Computer Use（`@deepseek-ai/dsh-community-cua-bundle`，`>=0.2.0-rc.2 <=0.2.3-alpha.4`）与 长期记忆（`@deepseek-ai/dsh-memory`，`>=0.2.0-rc.2 <=0.2.3-alpha.4`）为 `0.2.3-alpha.4` 版本，其余五个插件维持 `0.2.2-rc.1` 版本（兼容 `0.2.1-alpha.1` 至 `0.2.2-rc.1`）。历史实验包不再列为当前的独立安装项。
 
 | 插件 | npm 包 | 功能和界面 | 源码（仅浏览） | 安装 URL |
 |---|---|---|---|---|
 | Superagent 超级智能体 | `@deepseek-ai/dsh-superagent` | DeepSeek 官方主动式编码智能体原型，支持 GitHub/飞书自主监听、策略评估、子任务多会话调度与内置 UI 管理面板；Web 和 Desktop | <https://github.com/eiritsu/DeepSeek-Harness-plugins/tree/main/packages/bundle/superagent> | <https://github.com/eiritsu/DeepSeek-Harness-plugins/releases/download/v0.2.2-rc.1.20261110.1/deepseek-ai-dsh-superagent-0.2.2-rc.1.tgz> |
 | Calendar 日历 | `@deepseek-ai/dsh-calendar` | 汇总 Schedule 自动化、本地条目与用户自行提供的 iCalendar 订阅的日历视图（`0.2.2-rc.1`–`0.2.3-alpha.4`）；Web 与桌面 | <https://github.com/eiritsu/DeepSeek-Harness-plugins/tree/main/packages/bundle/calendar> | <https://github.com/eiritsu/DeepSeek-Harness-plugins/releases/download/v0.2.3-alpha.4.20261208.1/deepseek-ai-dsh-calendar-0.2.3-alpha.4.tgz> |
+| Memory 长期记忆 | `@deepseek-ai/dsh-memory` | 源自 Hy-Memory 的本地按工作区隔离长期记忆：自动轮次采集、模型提炼与对账、请求前召回、记忆工具与支持手动选模型的设置页（`0.2.0-rc.2`–`0.2.3-alpha.4`）；Host 与 Web | <https://github.com/eiritsu/DeepSeek-Harness-plugins/tree/main/packages/bundle/memory> | <https://github.com/eiritsu/DeepSeek-Harness-plugins/releases/download/v0.2.3-alpha.4.20261208.1/deepseek-ai-dsh-memory-0.2.3-alpha.4.tgz> |
 | 社区插件目录 | `@deepseek-ai/dsh-community-plugin-catalog` | 浏览和安装社区插件；Web 和 Desktop | <https://github.com/eiritsu/DeepSeek-Harness-plugins/tree/main/packages/bundle/community-plugin-catalog> | <https://github.com/eiritsu/DeepSeek-Harness-plugins/releases/download/v0.2.2-rc.1.20261110.1/deepseek-ai-dsh-community-plugin-catalog-0.2.2-rc.1.tgz> |
 | 社区 Skill 目录 | `@deepseek-ai/dsh-community-skill-catalog` | 集成 GitHub 精选索引（`sickn33/agentic-awesome-skills`）与 `skills.sh` 的双源技能目录，支持预览 `SKILL.md` 与固定 Commit 安全安装；Web 和 Desktop | <https://github.com/eiritsu/DeepSeek-Harness-plugins/tree/main/packages/bundle/community-skill-catalog> | <https://github.com/eiritsu/DeepSeek-Harness-plugins/releases/download/v0.2.2-rc.1.20261110.1/deepseek-ai-dsh-community-skill-catalog-0.2.2-rc.1.tgz> |
 | IM 集成 | `@deepseek-ai/dsh-im-integration` | 多平台 IM 网关（飞书/Lark、钉钉、企业微信、微信、QQ、Telegram、Discord），支持各平台独立配置、白名单访问控制和完全放行/内容审核开关；Web 和 Desktop | <https://github.com/eiritsu/DeepSeek-Harness-plugins/tree/main/packages/bundle/im-integration> | <https://github.com/eiritsu/DeepSeek-Harness-plugins/releases/download/v0.2.2-rc.1.20261110.1/deepseek-ai-dsh-im-integration-0.2.2-rc.1.tgz> |
@@ -65,7 +66,7 @@ pnpm dsh web
 
 ## 兼容性与软件包内容
 
-Release tag `v0.2.3-alpha.4.20261208.1` 已将 Calendar（`>=0.2.2-rc.1 <=0.2.3-alpha.4`）、工具与连接（`>=0.2.0-rc.2 <=0.2.3-alpha.4`）和 macOS Computer Use（`@deepseek-ai/dsh-community-cua-bundle`，`>=0.2.0-rc.2 <=0.2.3-alpha.4`）升级支持 Harness `0.2.3-alpha.4` 并保持向下兼容；从旧版 `@deepseek-ai/dsh-cua-bundle` 迁移时请参阅 [社区电脑操作升级指南](docs/upgrade-guide/v0.2.2-rc.1/community-computer-use-package/guide.zh.md)。其余五个组合包（`v0.2.2-rc.1.20261110.1`）声明兼容 `0.2.2-rc.1`、`0.2.2-alpha.2`、`0.2.1-rc.5`、`0.2.1-rc.3` 与 `0.2.1-alpha.x`。在桌面端以本地文件重复安装同名插件时，若官方安装器提示“无法从依赖变更中确定安装了哪一个包”，请先在详情页点击卸载后再安装，或直接使用 Release URL 安装。Harness 公共 API 尚未稳定，这些插件使用了此发行版新增的 API；除非另有说明，未修改的上游构建不足以运行它们。
+Release tag `v0.2.3-alpha.4.20261208.1` 已将 Calendar（`>=0.2.2-rc.1 <=0.2.3-alpha.4`）、工具与连接（`>=0.2.0-rc.2 <=0.2.3-alpha.4`）、macOS Computer Use（`@deepseek-ai/dsh-community-cua-bundle`，`>=0.2.0-rc.2 <=0.2.3-alpha.4`）升级并新增长期记忆（`@deepseek-ai/dsh-memory`，`>=0.2.0-rc.2 <=0.2.3-alpha.4`）支持 Harness `0.2.3-alpha.4` 并保持向下兼容；从旧版 `@deepseek-ai/dsh-cua-bundle` 迁移时请参阅 [社区电脑操作升级指南](docs/upgrade-guide/v0.2.2-rc.1/community-computer-use-package/guide.zh.md)。其余五个组合包（`v0.2.2-rc.1.20261110.1`）声明兼容 `0.2.2-rc.1`、`0.2.2-alpha.2`、`0.2.1-rc.5`、`0.2.1-rc.3` 与 `0.2.1-alpha.x`。在桌面端以本地文件重复安装同名插件时，若官方安装器提示“无法从依赖变更中确定安装了哪一个包”，请先在详情页点击卸载后再安装，或直接使用 Release URL 安装。Harness 公共 API 尚未稳定，这些插件使用了此发行版新增的 API；除非另有说明，未修改的上游构建不足以运行它们。
 
 Release 资源包含各软件包 `files` 清单选取的构建后 JavaScript、类型声明、`cordis.patch.yml` 和运行时资源，不包含 monorepo 工作树或开发依赖。
 

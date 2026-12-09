@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest'
+import MemoryDefault, {
+  CaptureBuffer,
+  Config,
+  EXTRACT_SYSTEM_PROMPT,
+  MEMORY_LLM_TIMEOUT_CODE,
+  MEMORY_ROUTE_PREFIX,
+  MEMORY_ROW_ID,
+  MEMORY_SNAPSHOT_FILENAME,
+  MEMORY_SNAPSHOT_VERSION,
+  MemoryLlm,
+  MemoryService,
+  MemoryStore,
+  RECONCILE_SYSTEM_PROMPT,
+  bm25,
+  compileIgnorePattern,
+  cosine,
+  createRecallMessage,
+  decodeJsonReply,
+  deduplicateCandidates,
+  installRecall,
+  jaccard,
+  lastHumanPrompt,
+  memoryRoutes,
+  messageText,
+  normalizeBm25,
+  normalizeStatement,
+  parseCandidates,
+  parseDecisions,
+  parseSnapshot,
+  registerMemoryTools,
+  renderObservations,
+  renderRecall,
+  resolveConfig,
+  resolveSnapshotPath,
+  search,
+  tokenize,
+} from '../src/index.ts'
+
+describe('@deepseek-ai/dsh-memory entrypoint', () => {
+  it('exports the service class as default and all documented helpers', () => {
+    expect(MemoryDefault).toBe(MemoryService)
+    expect(MEMORY_ROW_ID).toBe('memory')
+    expect(Config).toBeTypeOf('function')
+    expect(resolveConfig).toBeTypeOf('function')
+    expect(compileIgnorePattern).toBeTypeOf('function')
+    expect(MEMORY_ROUTE_PREFIX).toBe('/dsh-memory')
+    expect(MEMORY_SNAPSHOT_FILENAME).toBe('memory.json')
+    expect(MEMORY_SNAPSHOT_VERSION).toBe(1)
+    expect(MemoryStore).toBeTypeOf('function')
+    expect(resolveSnapshotPath).toBeTypeOf('function')
+    expect(parseSnapshot).toBeTypeOf('function')
+    expect(renderObservations).toBeTypeOf('function')
+    expect(deduplicateCandidates).toBeTypeOf('function')
+    expect(renderRecall).toBeTypeOf('function')
+    expect(search).toBeTypeOf('function')
+    expect(installRecall).toBeTypeOf('function')
+    expect(createRecallMessage).toBeTypeOf('function')
+    expect(lastHumanPrompt).toBeTypeOf('function')
+    expect(CaptureBuffer).toBeTypeOf('function')
+    expect(messageText).toBeTypeOf('function')
+    expect(MemoryLlm).toBeTypeOf('function')
+    expect(decodeJsonReply).toBeTypeOf('function')
+    expect(MEMORY_LLM_TIMEOUT_CODE).toBe('DSH_MEMORY_TIMEOUT')
+    expect(registerMemoryTools).toBeTypeOf('function')
+    expect(parseCandidates).toBeTypeOf('function')
+    expect(parseDecisions).toBeTypeOf('function')
+    expect(normalizeStatement).toBeTypeOf('function')
+    expect(EXTRACT_SYSTEM_PROMPT).toContain('memories')
+    expect(RECONCILE_SYSTEM_PROMPT).toContain('decisions')
+    expect(memoryRoutes).toBeTypeOf('function')
+    expect(tokenize).toBeTypeOf('function')
+    expect(bm25).toBeTypeOf('function')
+    expect(cosine).toBeTypeOf('function')
+    expect(jaccard).toBeTypeOf('function')
+    expect(normalizeBm25).toBeTypeOf('function')
+  })
+})

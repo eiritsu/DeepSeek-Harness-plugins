@@ -1,0 +1,94 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/bundle/memory/README.md
+/deepseek-ai-dsh-memory:
+  en: 9acd4cb6bd5580a2
+  zh: b3a433273bcd8666
+/deepseek-ai-dsh-memory/summary:
+  en: 902c1fb9a85c18d1
+  zh: af2906e040f6083f
+/deepseek-ai-dsh-memory/compatibility:
+  en: 90273d55e478dcba
+  zh: 93935e22bc2e4dfb
+/deepseek-ai-dsh-memory/table-of-contents:
+  en: b563e4ec4727d0de
+  zh: e2e16626bf3f022f
+/deepseek-ai-dsh-memory/use-this-package:
+  en: 93c7dcfdf530db2a
+  zh: 89e8a9f2ee81d2a2
+/deepseek-ai-dsh-memory/use-this-package/what-it-does-per-turn:
+  en: 4f52fca3b9b65461
+  zh: 3ec201f721123612
+/deepseek-ai-dsh-memory/use-this-package/configuration:
+  en: 38acd6aad0c4ff8e
+  zh: 34b661cb299f7de4
+/deepseek-ai-dsh-memory/use-this-package/on-demand-distillation:
+  en: 5ffdcb89f8a9dbd0
+  zh: 8d482267511054a0
+/deepseek-ai-dsh-memory/understand-the-implementation:
+  en: 42b15ac6321706aa
+  zh: 7968716c6e0bb1c4
+/deepseek-ai-dsh-memory/understand-the-implementation/design-concept:
+  en: af478fa086996a25
+  zh: 5838bc9c7a4ca7a5
+/deepseek-ai-dsh-memory/understand-the-implementation/source-map:
+  en: bfc6b96cbf007270
+  zh: 4434a2a668d03792
+/deepseek-ai-dsh-memory/understand-the-implementation/storage:
+  en: 6723f865189d2e55
+  zh: aae6cca88b1a94d9
+/deepseek-ai-dsh-memory/understand-the-implementation/retrieval:
+  en: 91c157e03e78cf0c
+  zh: 7dee5e7dc10cc47d
+/deepseek-ai-dsh-memory/understand-the-implementation/reconciliation:
+  en: ffdb68eae1be94c6
+  zh: 6386918131b1106c
+/deepseek-ai-dsh-memory/further-exploration:
+  en: 9d4d90d60c920473
+  zh: f89d06d34f8a035c
+/deepseek-ai-dsh-memory/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-memory/model-experience/memory-tools-on-root-agents:
+  en: 54b05a10723ef94f
+  zh: 867b9629d5945482
+/deepseek-ai-dsh-memory/model-experience/memory-tools-on-root-agents/what-the-model-sees:
+  en: 794ba2474719e97c
+  zh: fb0efa56af5fab36
+/deepseek-ai-dsh-memory/model-experience/memory-tools-on-root-agents/token-effect:
+  en: 8495913277279574
+  zh: 55dedb237d89f61a
+/deepseek-ai-dsh-memory/model-experience/memory-tools-on-root-agents/kv-cache-effect:
+  en: 4e43e9763a5e7f31
+  zh: 1f7a521216e07bb1
+/deepseek-ai-dsh-memory/model-experience/recalled-memory-block:
+  en: 19fcd5f0bf5629ae
+  zh: c6a32f98ba35095c
+/deepseek-ai-dsh-memory/model-experience/recalled-memory-block/what-the-model-sees:
+  en: ba3fb28d35424855
+  zh: d61929f30c19051e
+/deepseek-ai-dsh-memory/model-experience/recalled-memory-block/token-effect:
+  en: 55707983f10e52da
+  zh: 9cd8861ba2896d16
+/deepseek-ai-dsh-memory/model-experience/recalled-memory-block/kv-cache-effect:
+  en: b9251cecf88140bc
+  zh: d9cd5928c244539e
+/deepseek-ai-dsh-memory/model-experience/extraction-and-reconciliation-requests:
+  en: 8dda3b32f4cdfb0d
+  zh: 0489bda4425b10f8
+/deepseek-ai-dsh-memory/model-experience/extraction-and-reconciliation-requests/what-the-model-sees:
+  en: c5e00ed9edbc5ffb
+  zh: a1890c53e15b3eee
+/deepseek-ai-dsh-memory/model-experience/extraction-and-reconciliation-requests/token-effect:
+  en: f3461f3476795a07
+  zh: 00e8dd7cdf77f39c
+/deepseek-ai-dsh-memory/model-experience/extraction-and-reconciliation-requests/kv-cache-effect:
+  en: d76df18e1badb227
+  zh: 0d8789df20bf88ae
+/deepseek-ai-dsh-memory/known-limitations-and-deferred-work:
+  en: 62731c3961e6ebe0
+  zh: 5695459a6c79e8f9
+/deepseek-ai-dsh-memory/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: fd3c66604f1bf7b1

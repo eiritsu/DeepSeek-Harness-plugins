@@ -1,0 +1,18 @@
+# Optional DSH-Memory Host service and Settings page.
+#
+# The plugin owns a local, workspace-aware long-term memory store under
+# `$DSH_HOME/storages/dsh-memory`. It captures conversation turns, extracts
+# durable facts through the configured model route, recalls relevant memories
+# into the system prompt, and exposes memory tools plus a Settings page.
+#
+# Capture, extraction, and recall stay disabled for subagent sessions. Turn off
+# any stage here without removing the plugin: the model-facing tools and the
+# Settings page keep working.
+- insert:
+    - id: memory
+      name: '@deepseek-ai/dsh-memory'
+      config:
+        captureEnabled: true
+        extractionEnabled: true
+        recallEnabled: true
+        toolsEnabled: true

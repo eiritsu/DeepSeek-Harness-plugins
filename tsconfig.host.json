@@ -427,6 +427,7 @@
     { "path": "./packages/bundle/cua-bundle/tsconfig.host.json" },
     { "path": "./packages/bundle/im-integration/tsconfig.host.json" },
     { "path": "./packages/bundle/lark-integration/tsconfig.host.json" },
+    { "path": "./packages/bundle/memory/tsconfig.host.json" },
     { "path": "./packages/bundle/tools-connections/tsconfig.host.json" },
     { "path": "./packages/bundle/headless" },
     { "path": "./packages/bundle/sdk-app" },

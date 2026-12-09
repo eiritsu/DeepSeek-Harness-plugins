@@ -144,6 +144,7 @@
     { "path": "./packages/bundle/cua-bundle/tsconfig.client.json" },
     { "path": "./packages/bundle/im-integration/tsconfig.client.json" },
     { "path": "./packages/bundle/lark-integration/tsconfig.client.json" },
+    { "path": "./packages/bundle/memory/tsconfig.client.json" },
     { "path": "./packages/bundle/tools-connections/tsconfig.client.json" },
     { "path": "./packages/client/ui-settings-plugin-inventory" },
     { "path": "./packages/client/locale/tsconfig.client.json" },

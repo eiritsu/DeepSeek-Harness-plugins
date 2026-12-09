@@ -1,0 +1,37 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types",
+    "disableSourceOfProjectReferenceRedirect": true
+  },
+  "include": [
+    "src/index.ts",
+    "src/config.ts",
+    "src/types.ts",
+    "src/store.ts",
+    "src/tokenize.ts",
+    "src/retrieval.ts",
+    "src/llm.ts",
+    "src/extraction.ts",
+    "src/capture.ts",
+    "src/recall.ts",
+    "src/service.ts",
+    "src/tools.ts",
+    "src/http.ts",
+  ],
+  "references": [
+    { "path": "../../../vendor/cordis" },
+    { "path": "../../../vendor/schemastery" },
+    { "path": "../../core/agent" },
+    { "path": "../../core/agent-default-model" },
+    { "path": "../../core/session" },
+    { "path": "../../core/system-prompt" },
+    { "path": "../../core/tools" },
+    { "path": "../../host/webserver" },
+    { "path": "../../llm/llm" },
+    { "path": "../../util/atomic-write" },
+    { "path": "../../util/home-paths" },
+    { "path": "../../util/timeout" }
+  ]
+}
