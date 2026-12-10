@@ -32,7 +32,7 @@ export interface Config {
   enabled?: boolean
   /** Credential reference containing the Firecrawl API key. */
   apiKeyRef?: string
-  /** Firecrawl endpoint base; `/v1/scrape` is appended. */
+  /** Firecrawl endpoint base; `/v2/scrape` is appended. */
   baseURL?: string
   /** Cooperative tool-call budget in milliseconds. */
   requestTimeoutMs?: number
@@ -189,7 +189,7 @@ function extractionTool(ctx: Context, config: Required<Config>) {
 
       let response: Response
       try {
-        response = await fetch(new URL('/v1/scrape', config.baseURL), {
+        response = await fetch(new URL('/v2/scrape', config.baseURL), {
           method: 'POST',
           redirect: 'error',
           headers: {

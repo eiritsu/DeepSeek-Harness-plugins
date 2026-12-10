@@ -28,7 +28,7 @@ export interface Config {
   firecrawlEnabled: Volatile<boolean>
   /** Credential reference containing the Firecrawl API key. */
   firecrawlApiKeyRef: Volatile<string>
-  /** Firecrawl endpoint base; `/v1/scrape` is appended. */
+  /** Firecrawl endpoint base; `/v2/scrape` is appended. */
   firecrawlBaseURL: Volatile<string>
   /** Cooperative tool-call budget for one Firecrawl request. */
   firecrawlRequestTimeoutMs: Volatile<number>

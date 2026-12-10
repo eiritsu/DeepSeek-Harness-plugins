@@ -86,7 +86,7 @@ describe('Firecrawl extraction', () => {
   })
 
   it('registers the optional tool and sends the stored key and requested URL', async () => {
-    const bench = await mount({ baseURL: 'https://firecrawl.test/v1/' })
+    const bench = await mount({ baseURL: 'https://firecrawl.test/v2/' })
     const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => jsonResponse({ success: true, data: { markdown: 'Page', metadata: { title: 'A' } } }))
     vi.stubGlobal('fetch', fetchMock)
     try {
@@ -96,7 +96,7 @@ describe('Firecrawl extraction', () => {
       expect(bench.ctx.tools.get('firecrawl_extract')?.timeoutMs).toBe(Firecrawl.FIRECRAWL_DEFAULT_REQUEST_TIMEOUT_MS)
       expect(result.content).toEqual([{ type: 'text', text: '{\n  "markdown": "Page",\n  "truncated": false,\n  "metadata": {\n    "title": "A"\n  }\n}' }])
       const [input, init] = fetchMock.mock.calls[0]!
-      expect(requestUrl(input)).toBe('https://firecrawl.test/v1/scrape')
+      expect(requestUrl(input)).toBe('https://firecrawl.test/v2/scrape')
       expect(init?.redirect).toBe('error')
       expect(new Headers(init?.headers).get('authorization')).toBe('Bearer secret')
       expect(init?.body).toBe(JSON.stringify({ url: 'https://a.test/page', formats: ['markdown'] }))
