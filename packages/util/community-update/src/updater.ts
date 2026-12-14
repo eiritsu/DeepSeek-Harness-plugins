@@ -562,9 +562,12 @@ export function createCommunityUpdateController(
   }
 
   const resolveManager = (): PluginManagerClientFace | undefined => {
-    const root = (ctx.root as { get?: (name: string) => unknown } | undefined)
-    const manager = root?.get?.('remote.pluginManager') ?? (ctx as { get?: (name: string) => unknown }).get?.('remote.pluginManager')
-    return manager as PluginManagerClientFace | undefined
+    const get = (ctx as { get?: (name: string) => unknown }).get
+    if (typeof get !== 'function') return undefined
+    const direct = get.call(ctx, 'remote.pluginManager') as PluginManagerClientFace | undefined
+    if (direct !== undefined) return direct
+    const remote = get.call(ctx, 'remote') as { readonly pluginManager?: PluginManagerClientFace } | undefined
+    return remote?.pluginManager
   }
 
   const syncFromStorage = (): void => {

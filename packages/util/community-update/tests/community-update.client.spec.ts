@@ -29,6 +29,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers()
+  vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 
@@ -174,6 +175,15 @@ describe('GitHub release lookup and uninstall-reinstall orchestration', () => {
   })
 
   it('registers detail slots and disposes them with the plugin fiber', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify([{
+      draft: false,
+      tag_name: 'v0.3.0-rc.1.20261214.1',
+      html_url: 'https://github.com/eiritsu/DeepSeek-Harness-plugins/releases/tag/v0.3.0-rc.1.20261214.1',
+      assets: [{
+        name: 'deepseek-ai-dsh-tools-connections-0.3.0-rc.1.tgz',
+        browser_download_url: 'https://github.com/eiritsu/DeepSeek-Harness-plugins/releases/download/v0.3.0-rc.1.20261214.1/deepseek-ai-dsh-tools-connections-0.3.0-rc.1.tgz',
+      }],
+    }]), { status: 200 })))
     const ctx = new Context()
     await ctx.plugin(SlotRegistry).await()
     const slots = ctx.get('slots') as SlotRegistry
@@ -189,15 +199,23 @@ describe('GitHub release lookup and uninstall-reinstall orchestration', () => {
     locale.setLocale('en')
     ctx.provide('locale', locale)
 
+    let capturedController: ReturnType<typeof registerCommunitySelfUpdate> | undefined
     const fiber = ctx.plugin({
       inject: ['slots', 'locale'],
-      apply: (scope: Context) => { registerCommunitySelfUpdate(scope, SPEC) },
+      apply: (scope: Context) => {
+        capturedController = registerCommunitySelfUpdate(scope, SPEC)
+      },
     })
     await fiber.await()
 
     expect(slots.entries('plugins.detail.badge')).toHaveLength(1)
     expect(slots.entries('plugins.detail.actions')).toHaveLength(1)
     expect(slots.entries('plugins.detail.section')).toHaveLength(1)
+
+    // Must not throw Cordis `cannot get property "root" without inject` inside an injected child fiber.
+    await capturedController?.check(true)
+    expect(capturedController?.getSnapshot().checking).toBe(false)
+    expect(capturedController?.getSnapshot().checkError).toBeUndefined()
 
     await fiber.dispose()
     expect(slots.entries('plugins.detail.badge')).toHaveLength(0)
