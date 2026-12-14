@@ -13,6 +13,7 @@
     { "path": "../../client/ui-layout" },
     { "path": "../../client/ui-sidebar" },
     { "path": "../../client/ui-settings/tsconfig.client.json" },
-    { "path": "../../client/ui-slots" }
+    { "path": "../../client/ui-slots" },
+    { "path": "../../util/community-update" }
   ]
 }

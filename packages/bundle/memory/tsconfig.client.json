@@ -26,6 +26,9 @@
     },
     {
       "path": "../../client/ui-renderer"
+    },
+    {
+      "path": "../../util/community-update"
     }
   ]
 }

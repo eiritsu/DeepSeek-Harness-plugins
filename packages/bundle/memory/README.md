@@ -10,7 +10,7 @@ It runs inside the Host process: no Python runtime, no vector service, no sideca
 
 ## Compatibility
 
-DSH-Memory 0.2.3-alpha.4 supports DSH `>=0.2.0-rc.2 <=0.2.3-alpha.4`. It resolves every optional service with `ctx.get` and registers its tools through `ctx.inject`, so a composition that omits the tool registry, the Web server, or the model adapter still mounts the memory service and the Settings page. Updating or disabling the plugin requires a page reload to clear its Settings section.
+DSH-Memory 0.3.0-rc.1 supports DSH `>=0.2.0-rc.2 <=0.3.0-rc.1` and includes built-in release update checks on its Plugins detail page. It resolves every optional service with `ctx.get` and registers its tools through `ctx.inject`, so a composition that omits the tool registry, the Web server, or the model adapter still mounts the memory service and the Settings page. Updating or disabling the plugin requires a page reload to clear its Settings section.
 
 ## Table of Contents
 
@@ -28,7 +28,7 @@ DSH-Memory 0.2.3-alpha.4 supports DSH `>=0.2.0-rc.2 <=0.2.3-alpha.4`. It resolve
 Installing the package is the whole setup: the bundle's `cordis.patch.yml` inserts its own `memory` row.
 
 ```sh
-dsh plugin --profile web add ./deepseek-ai-dsh-memory-0.2.3-alpha.4.tgz
+dsh plugin --profile web add ./deepseek-ai-dsh-memory-0.3.0-rc.1.tgz
 ```
 
 ### What it does per turn

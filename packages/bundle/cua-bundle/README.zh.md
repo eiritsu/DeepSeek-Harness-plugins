@@ -25,7 +25,7 @@ macOS 社区组合包为 PTC 预设添加 `cua` 工具，并提供权限面板�
 
 在同一 profile 启用 `@deepseek-ai/dsh-community-cua-bundle` 前，请停用官方 `@deepseek-ai/dsh-cua-bundle` 或使用旧名安装的社区包。两个提供方不能同时运行。
 
-[预览版安装包](https://github.com/eiritsu/DeepSeek-Harness-plugins/releases/download/v0.2.3-alpha.4.20261208.1/deepseek-ai-dsh-community-cua-bundle-0.2.3-alpha.4.tgz)包含使用临时签名的 macOS 原生助手，仅支持 Apple 芯片（arm64）。助手未经 Apple 公证，macOS 可能阻止运行。请勿为此预览版关闭 Gatekeeper。包名变更见[迁移指南](../../../docs/upgrade-guide/v0.2.2-rc.1/community-computer-use-package/guide.zh.md)。
+[预览版安装包](https://github.com/eiritsu/DeepSeek-Harness-plugins/releases/download/v0.3.0-rc.1.20261214.1/deepseek-ai-dsh-community-cua-bundle-0.3.0-rc.1.tgz)支持 DeepSeek Harness `>=0.2.0-rc.2 <=0.3.0-rc.1`，包含使用临时签名的 macOS 原生助手（仅支持 Apple 芯片 arm64），并在 Plugins 详情页内置检查更新与自动卸载重装功能。助手未经 Apple 公证，macOS 可能阻止运行。请勿为此预览版关闭 Gatekeeper。包名变更见[迁移指南](../../../docs/upgrade-guide/v0.2.2-rc.1/community-computer-use-package/guide.zh.md)。
 
 -----
 

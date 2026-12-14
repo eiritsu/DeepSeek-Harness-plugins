@@ -20,6 +20,7 @@ import { CalendarPage } from './CalendarPage.tsx'
 import { CalendarPanelIcon } from './CalendarPanelIcon.tsx'
 import type { CalendarFace } from './controller.ts'
 import { configEn, configZh, en, zh } from './locales.ts'
+import { registerCommunitySelfUpdate } from '@deepseek-ai/dsh-util-community-update'
 
 /**
  * Register this bundle's dictionaries, centre panel, sidebar entry, and Plugins
@@ -55,4 +56,10 @@ export function registerCalendarSurfaces(ctx: ClientContext, face: CalendarFace)
     }, CalendarConfigPage))),
     'calendar: settings page',
   )
+  registerCommunitySelfUpdate(ctx, {
+    packageName: CALENDAR_PACKAGE_NAME,
+    currentVersion: '0.3.0-rc.1',
+    assetPrefix: 'deepseek-ai-dsh-calendar-',
+    localeNamespace: 'communityUpdate.calendar',
+  })
 }

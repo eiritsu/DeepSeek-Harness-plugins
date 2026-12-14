@@ -4,6 +4,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
+import { registerCommunitySelfUpdate } from '@deepseek-ai/dsh-util-community-update'
 import { ToolsConnectionsCard } from './page.tsx'
 import { ToolsConnectionsController, type Settings } from './controller.ts'
 import { en, zh, type LocaleKey } from './locales.ts'
@@ -32,4 +33,10 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.configForms.whileServed(['tools-connections'], () => ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
     name: 'plugins.bundle.config', key: '@deepseek-ai/dsh-tools-connections', locale: NS, inject: () => card.inject(),
   }, ToolsConnectionsCard))), 'tools-connections: settings page')
+  registerCommunitySelfUpdate(ctx, {
+    packageName: '@deepseek-ai/dsh-tools-connections',
+    currentVersion: '0.3.0-rc.1',
+    assetPrefix: 'deepseek-ai-dsh-tools-connections-',
+    localeNamespace: 'communityUpdate.toolsConnections',
+  })
 }

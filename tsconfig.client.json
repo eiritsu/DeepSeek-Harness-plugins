@@ -137,6 +137,7 @@
     { "path": "./packages/client/ui-settings/tsconfig.client.json" },
     { "path": "./packages/client/ui-settings-general/tsconfig.client.json" },
     { "path": "./packages/client/ui-settings-models" },
+    { "path": "./packages/util/community-update" },
     { "path": "./packages/client/ui-plugin-manager/tsconfig.client.json" },
     { "path": "./packages/bundle/calendar/tsconfig.client.json" },
     { "path": "./packages/bundle/community-plugin-catalog/tsconfig.client.json" },

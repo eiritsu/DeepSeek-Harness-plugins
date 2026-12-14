@@ -10,7 +10,7 @@ DSH-Memory 为 DSH Agent 提供本地、按工作区隔离的长期记忆，来�
 
 ## 兼容性
 
-DSH-Memory 0.2.3-alpha.4 支持 DSH `>=0.2.0-rc.2 <=0.2.3-alpha.4`。它用 `ctx.get` 解析每一个可选服务，并通过 `ctx.inject` 注册工具，因此缺少工具注册表、Web 服务器或模型适配器的组合仍会挂载 memory 服务与设置页。更新或停用本插件后需刷新页面以清除其设置分区。
+DSH-Memory 0.3.0-rc.1 支持 DSH `>=0.2.0-rc.2 <=0.3.0-rc.1`，并在 Plugins 详情页内置检查更新与自动卸载重装功能。它用 `ctx.get` 解析每一个可选服务，并通过 `ctx.inject` 注册工具，因此缺少工具注册表、Web 服务器或模型适配器的组合仍会挂载 memory 服务与设置页。更新或停用本插件后需刷新页面以清除其设置分区。
 
 ## 目录
 
@@ -28,7 +28,7 @@ DSH-Memory 0.2.3-alpha.4 支持 DSH `>=0.2.0-rc.2 <=0.2.3-alpha.4`。它用 `ctx
 装上这个包就是全部配置：bundle 自带的 `cordis.patch.yml` 会插入自己的 `memory` 行。
 
 ```sh
-dsh plugin --profile web add ./deepseek-ai-dsh-memory-0.2.3-alpha.4.tgz
+dsh plugin --profile web add ./deepseek-ai-dsh-memory-0.3.0-rc.1.tgz
 ```
 
 ### 每一轮做了什么

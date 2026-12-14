@@ -13,6 +13,7 @@ import { ApplicationApproval, selectApplicationApproval } from './ApplicationApp
 import { PermissionController } from './controller.ts'
 import { PermissionPanel, PermissionSetup, PermissionToast } from './PermissionPanel.tsx'
 import { en, ja, es, fr, de, ru, pt, NS, zh, type CuaPermissionLocaleKey } from './locales.ts'
+import { registerCommunitySelfUpdate } from '@deepseek-ai/dsh-util-community-update'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -72,6 +73,12 @@ export async function mountCuaPermissions(ctx: Context, contribution: TypertRemo
     ctx.slots.inject('shell.overlay', () => ctx.slots.register({
       name: 'shell.overlay', id: 'cua-permission-outcome', locale: NS, inject: () => face,
     }, PermissionToast))
+    registerCommunitySelfUpdate(ctx, {
+      packageName: '@deepseek-ai/dsh-community-cua-bundle',
+      currentVersion: '0.3.0-rc.1',
+      assetPrefix: 'deepseek-ai-dsh-community-cua-bundle-',
+      localeNamespace: 'communityUpdate.cuaBundle',
+    })
   })
   const dispose = ctx.effect(function* () {
     yield transport.dispose

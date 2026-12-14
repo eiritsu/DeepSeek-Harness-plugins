@@ -13,6 +13,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import { MemorySection } from './page.tsx'
 import { en, zh } from './locales.ts'
+import { registerCommunitySelfUpdate } from '@deepseek-ai/dsh-util-community-update'
 
 /** Locale namespace owned by this page. */
 export const NS = 'settings.memory'
@@ -34,4 +35,10 @@ export function apply(ctx: ClientContext): void {
     label: () => ctx.locale.bind(NS)('nav'),
     locale: NS,
   }, MemorySection)), 'dsh-memory: settings section')
+  registerCommunitySelfUpdate(ctx, {
+    packageName: '@deepseek-ai/dsh-memory',
+    currentVersion: '0.3.0-rc.1',
+    assetPrefix: 'deepseek-ai-dsh-memory-',
+    localeNamespace: 'communityUpdate.memory',
+  })
 }
