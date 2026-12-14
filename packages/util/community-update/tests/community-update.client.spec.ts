@@ -6,6 +6,7 @@ import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import {
   checkCommunityReleaseUpdate,
   compareSemver,
+  createCommunityUpdateController,
   isAllowedReleaseTarballUrl,
   parseReadmeReleaseEntry,
   parseReleaseAssetVersion,
@@ -27,6 +28,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
@@ -99,11 +101,12 @@ describe('GitHub release lookup and uninstall-reinstall orchestration', () => {
 
   it('removes the installed bundle first, installs the new release archive, and preserves enablement', async () => {
     const calls: string[] = []
+    const listBundles = vi.fn(async () => {
+      calls.push('list')
+      return { ok: true as const, value: [{ name: SPEC.packageName, installed: true, availability: 'profile', enabled: true, source: 'file:/tmp/old.tgz' }] }
+    })
     const pm: PluginManagerClientFace = {
-      listBundles: vi.fn(async () => {
-        calls.push('list')
-        return { ok: true as const, value: [{ name: SPEC.packageName, installed: true, availability: 'profile', enabled: true, source: 'file:/tmp/old.tgz' }] }
-      }),
+      listBundles,
       removeBundle: vi.fn(async (name) => {
         calls.push(`remove:${name}`)
         return { ok: true as const, value: { changed: true, application: 'applied' } }
@@ -124,6 +127,7 @@ describe('GitHub release lookup and uninstall-reinstall orchestration', () => {
       tarballUrl: targetUrl,
     })
     expect(result.phase).toBe('done')
+    expect(listBundles).toHaveBeenCalledWith()
     expect(calls).toEqual([
       'list',
       `remove:${SPEC.packageName}`,
@@ -199,6 +203,52 @@ describe('GitHub release lookup and uninstall-reinstall orchestration', () => {
     expect(slots.entries('plugins.detail.badge')).toHaveLength(0)
     expect(slots.entries('plugins.detail.actions')).toHaveLength(0)
     expect(slots.entries('plugins.detail.section')).toHaveLength(0)
+    await ctx.fiber.dispose()
+  })
+
+  it('recovers from stalled listBundles and settles checking state on timeout or CDN fallback', async () => {
+    vi.useFakeTimers()
+    const ctx = new Context()
+    const hangingListBundles = vi.fn(() => new Promise<never>(() => {}))
+    ctx.provide('remote.pluginManager', { listBundles: hangingListBundles } as never)
+
+    const releaseReadme = [
+      'https://github.com/eiritsu/DeepSeek-Harness-plugins/releases/download/',
+      'v0.3.0-rc.1.20261214.1/deepseek-ai-dsh-tools-connections-0.3.0-rc.1.tgz',
+    ].join('')
+    const stalledApiAndRawThenCdn = vi.fn<typeof fetch>(async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      if (url.includes('cdn.jsdelivr.net')) return new Response(releaseReadme, { status: 200 })
+      return new Promise<Response>(() => {})
+    })
+
+    const controller = createCommunityUpdateController(ctx, SPEC, stalledApiAndRawThenCdn)
+    const pending = controller.check(true)
+    expect(controller.getSnapshot().checking).toBe(true)
+
+    await vi.advanceTimersByTimeAsync(15_000)
+    await pending
+
+    expect(hangingListBundles).toHaveBeenCalledWith()
+    expect(controller.getSnapshot().checking).toBe(false)
+    expect(controller.getSnapshot().release?.version).toBe('0.3.0-rc.1')
+    expect(controller.getSnapshot().checkError).toBeUndefined()
+
+    const alwaysStallingFetch = vi.fn<typeof fetch>(() => new Promise<Response>(() => {}))
+    const failingController = createCommunityUpdateController(ctx, {
+      ...SPEC,
+      packageName: '@deepseek-ai/dsh-memory',
+      assetPrefix: 'deepseek-ai-dsh-memory-',
+      localeNamespace: 'communityUpdate.memory',
+    }, alwaysStallingFetch)
+    const pendingFailure = failingController.check(true)
+    await vi.advanceTimersByTimeAsync(20_000)
+    await pendingFailure
+
+    expect(failingController.getSnapshot().checking).toBe(false)
+    expect(failingController.getSnapshot().checkError).toBeTruthy()
+    controller.dispose()
+    failingController.dispose()
     await ctx.fiber.dispose()
   })
 })

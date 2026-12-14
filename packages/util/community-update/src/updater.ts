@@ -42,7 +42,7 @@ export type RemoteEnvelope<T> =
 
 /** Minimal `ctx.root.get('remote.pluginManager')` surface required for self-update. */
 export interface PluginManagerClientFace {
-  listBundles?(options?: { readonly names?: readonly string[] }): Promise<RemoteEnvelope<readonly PluginManagerBundleLike[]>>
+  listBundles?(): Promise<RemoteEnvelope<readonly PluginManagerBundleLike[]>>
   removeBundle?(name: string): Promise<RemoteEnvelope<PluginManagerChangeLike>>
   installBundle?(
     spec: string,
@@ -121,7 +121,54 @@ const STORAGE_PREFIX = 'dsh-community-update:'
 const EVENT_NAME = 'dsh-community-update'
 const STATUS_TTL_MS = 15 * 60_000
 const CHECK_CACHE_TTL_MS = 5 * 60_000
+const LIST_BUNDLES_TIMEOUT_MS = 3_000
+const API_FETCH_TIMEOUT_MS = 6_000
+const README_FETCH_TIMEOUT_MS = 5_000
 const checkCache = new Map<string, { readonly release: CommunityUpdateRelease | undefined; readonly checkedAt: number }>()
+
+async function withTimeout<T>(work: Promise<T>, timeoutMs: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      work,
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => { reject(new Error(`${label} timed out after ${String(timeoutMs)}ms`)) }, timeoutMs)
+      }),
+    ])
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+  }
+}
+
+async function fetchWithTimeout(
+  fetcher: typeof fetch,
+  url: string,
+  init: RequestInit | undefined,
+  timeoutMs: number,
+  label: string,
+): Promise<Response> {
+  const controller = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    const requestInit: RequestInit = {
+      ...init,
+      cache: 'no-store',
+      signal: controller.signal,
+    }
+    return await Promise.race([
+      fetcher(url, requestInit),
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => {
+          const error = new Error(`${label} timed out after ${String(timeoutMs)}ms`)
+          controller.abort(error)
+          reject(error)
+        }, timeoutMs)
+      }),
+    ])
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+  }
+}
 
 function storageKey(packageName: string): string {
   return `${STORAGE_PREFIX}${packageName}`
@@ -247,13 +294,17 @@ export async function checkCommunityReleaseUpdate(
   const repo = spec.repo ?? DEFAULT_COMMUNITY_REPO
   let apiError: Error | undefined
   try {
-    const response = await fetcher(`https://api.github.com/repos/${repo}/releases?per_page=15`, {
-      headers: { accept: 'application/vnd.github+json' },
-    })
+    const response = await fetchWithTimeout(
+      fetcher,
+      `https://api.github.com/repos/${repo}/releases?per_page=15`,
+      { headers: { accept: 'application/vnd.github+json' } },
+      API_FETCH_TIMEOUT_MS,
+      'GitHub Releases API',
+    )
     if (!response.ok) {
       apiError = new Error(`GitHub Releases API returned HTTP ${response.status}`)
     } else {
-      const payload = (await response.json()) as unknown
+      const payload = (await withTimeout(response.json() as Promise<unknown>, API_FETCH_TIMEOUT_MS, 'GitHub Releases JSON'))
       if (Array.isArray(payload)) {
         const picked = selectNewestCandidate(payload as readonly GitHubReleaseEntry[], repo, spec.assetPrefix)
         if (picked !== undefined) return finalizeCandidate(picked, spec.currentVersion, installedSource)
@@ -263,17 +314,22 @@ export async function checkCommunityReleaseUpdate(
     apiError = error instanceof Error ? error : new Error(String(error))
   }
 
-  try {
-    const readmeResponse = await fetcher(`https://raw.githubusercontent.com/${repo}/main/README.md`)
-    if (readmeResponse.ok) {
-      const readme = await readmeResponse.text()
-      const parsed = parseReadmeReleaseEntry(readme, repo, spec.assetPrefix)
-      if (parsed !== undefined) return finalizeCandidate(parsed, spec.currentVersion, installedSource)
-    } else if (apiError === undefined) {
-      apiError = new Error(`GitHub README fallback returned HTTP ${readmeResponse.status}`)
+  for (const fallbackUrl of [
+    `https://raw.githubusercontent.com/${repo}/main/README.md`,
+    `https://cdn.jsdelivr.net/gh/${repo}@main/README.md`,
+  ]) {
+    try {
+      const readmeResponse = await fetchWithTimeout(fetcher, fallbackUrl, undefined, README_FETCH_TIMEOUT_MS, 'Release index mirror')
+      if (readmeResponse.ok) {
+        const readme = await withTimeout(readmeResponse.text(), README_FETCH_TIMEOUT_MS, 'Release index text')
+        const parsed = parseReadmeReleaseEntry(readme, repo, spec.assetPrefix)
+        if (parsed !== undefined) return finalizeCandidate(parsed, spec.currentVersion, installedSource)
+      } else if (apiError === undefined) {
+        apiError = new Error(`Release fallback returned HTTP ${readmeResponse.status}`)
+      }
+    } catch (error: unknown) {
+      if (apiError === undefined) apiError = error instanceof Error ? error : new Error(String(error))
     }
-  } catch (error: unknown) {
-    if (apiError === undefined) apiError = error instanceof Error ? error : new Error(String(error))
   }
 
   if (apiError !== undefined) throw apiError
@@ -332,7 +388,7 @@ export async function runAutoUninstallInstall(
   let previousSource: string | undefined
   if (pluginManager.listBundles) {
     try {
-      const listed = await pluginManager.listBundles({ names: [spec.packageName] })
+      const listed = await withTimeout(pluginManager.listBundles(), LIST_BUNDLES_TIMEOUT_MS, 'pluginManager.listBundles')
       if (listed.ok) {
         const entry = listed.value.find(item => item.name === spec.packageName)
         if (entry !== undefined) {
@@ -493,6 +549,7 @@ export function createCommunityUpdateController(
   }
   const listeners = new Set<() => void>()
   let disposed = false
+  let inFlightCheck: Promise<void> | undefined
 
   const emit = (): void => {
     for (const listener of listeners) listener()
@@ -522,37 +579,47 @@ export function createCommunityUpdateController(
   }
   if (typeof window !== 'undefined') window.addEventListener(EVENT_NAME, onWindowEvent)
 
-  const check = async (force = false): Promise<void> => {
-    if (disposed || snapshot.checking) return
+  const check = (force = false): Promise<void> => {
+    if (disposed) return Promise.resolve()
+    if (inFlightCheck !== undefined) return inFlightCheck
     const cached = checkCache.get(spec.packageName)
     if (!force && cached !== undefined && nowMs() - cached.checkedAt < CHECK_CACHE_TTL_MS) {
-      if (snapshot.release !== cached.release) patch({ release: cached.release })
-      return
-    }
-    patch({ checking: true, checkError: undefined })
-    let installedSource = snapshot.installedSource
-    const manager = resolveManager()
-    if (manager?.listBundles) {
-      try {
-        const listed = await manager.listBundles({ names: [spec.packageName] })
-        if (listed.ok) {
-          installedSource = listed.value.find(item => item.name === spec.packageName)?.source
-        }
-      } catch {
-        // Keep previously observed source when unavailable.
+      if (snapshot.release !== cached.release || snapshot.checking) {
+        patch({ checking: false, release: cached.release })
       }
+      return Promise.resolve()
     }
-    try {
-      const release = await checkCommunityReleaseUpdate(spec, installedSource, fetcher)
-      checkCache.set(spec.packageName, { release, checkedAt: nowMs() })
-      patch({ checking: false, release, ...(installedSource === undefined ? {} : { installedSource }) })
-    } catch (error: unknown) {
-      patch({
-        checking: false,
-        checkError: error instanceof Error ? error.message : String(error),
-        ...(installedSource === undefined ? {} : { installedSource }),
-      })
-    }
+    const run = (async () => {
+      patch({ checking: true, checkError: undefined })
+      let installedSource = snapshot.installedSource
+      try {
+        const manager = resolveManager()
+        if (manager?.listBundles) {
+          try {
+            const listed = await withTimeout(manager.listBundles(), LIST_BUNDLES_TIMEOUT_MS, 'pluginManager.listBundles')
+            if (listed.ok) {
+              installedSource = listed.value.find(item => item.name === spec.packageName)?.source
+            }
+          } catch {
+            // Keep previously observed source when unavailable or slow.
+          }
+        }
+        const release = await checkCommunityReleaseUpdate(spec, installedSource, fetcher)
+        checkCache.set(spec.packageName, { release, checkedAt: nowMs() })
+        patch({ checking: false, release, ...(installedSource === undefined ? {} : { installedSource }) })
+      } catch (error: unknown) {
+        patch({
+          checking: false,
+          checkError: error instanceof Error ? error.message : String(error),
+          ...(installedSource === undefined ? {} : { installedSource }),
+        })
+      } finally {
+        inFlightCheck = undefined
+        if (snapshot.checking) patch({ checking: false })
+      }
+    })()
+    inFlightCheck = run
+    return run
   }
 
   const applyUpdate = async (): Promise<void> => {

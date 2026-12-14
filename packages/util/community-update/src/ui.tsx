@@ -107,31 +107,36 @@ const ERROR_STYLE: CSSProperties = {
   color: 'var(--dsw-alias-state-danger-primary, #d92d20)',
 }
 
-function useUpdateState(controller: CommunityUpdateController) {
+function useUpdateState(controller: CommunityUpdateController, active: boolean) {
   const snapshot = useSyncExternalStore(
     listener => controller.subscribe(listener),
     () => controller.getSnapshot(),
     () => controller.getSnapshot(),
   )
-  useEffect(() => { controller.ensureChecked() }, [controller])
+  useEffect(() => { if (active) controller.ensureChecked() }, [controller, active])
   return snapshot
 }
 
-function targetBundleMatches(props: PropsRuntime<'plugins.detail.section'>, packageName: string): boolean {
+function targetBundleMatches(
+  props: PropsRuntime<'plugins.detail.badge' | 'plugins.detail.actions' | 'plugins.detail.section'>,
+  packageName: string,
+): boolean {
   return props.subject.kind === 'bundle' && props.subject.pkg.name === packageName
 }
 
 function createDetailComponents(controller: CommunityUpdateController, spec: CommunityUpdateSpec) {
   function UpdateBadge(props: PropsRuntime<'plugins.detail.badge'> & PropsLocale<'communityUpdate.shared'>): ReactNode {
-    const state = useUpdateState(controller)
-    if (props.subject.kind !== 'bundle' || props.subject.pkg.name !== spec.packageName) return null
+    const active = targetBundleMatches(props, spec.packageName)
+    const state = useUpdateState(controller, active)
+    if (!active) return null
     if (!state.release?.updateAvailable) return null
     return <Tag tone="info">{props.t('badgeUpdate', { version: state.release.version })}</Tag>
   }
 
   function UpdateActions(props: PropsRuntime<'plugins.detail.actions'> & PropsLocale<'communityUpdate.shared'>): ReactNode {
-    const state = useUpdateState(controller)
-    if (props.subject.kind !== 'bundle' || props.subject.pkg.name !== spec.packageName) return null
+    const active = targetBundleMatches(props, spec.packageName)
+    const state = useUpdateState(controller, active)
+    if (!active) return null
     const { release, checking, busy } = state
     if (busy) {
       return (
@@ -166,8 +171,9 @@ function createDetailComponents(controller: CommunityUpdateController, spec: Com
   }
 
   function UpdateSection(props: PropsRuntime<'plugins.detail.section'> & PropsLocale<'communityUpdate.shared'>): ReactNode {
-    const state = useUpdateState(controller)
-    if (!targetBundleMatches(props, spec.packageName)) return null
+    const active = targetBundleMatches(props, spec.packageName)
+    const state = useUpdateState(controller, active)
+    if (!active) return null
     const { release, checking, busy, checkError, status } = state
     const installButtonLabel = busy
       ? props.t('actionUpdating')
