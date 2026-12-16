@@ -8904,10 +8904,882 @@ body[data-ds-dark-theme] .dshp-rewind-item span{color:var(--dsw-alias-label-tert
 			ctx.effect(() => installRewindWatch(ctx), "dsh-purge: rewind watch");
 		}
 
+		/* __DSH_PURGE_SELF_UPDATE_BEGIN__ */
+		// 内嵌 Release 自更新模块（源码在 packages/util/community-update）
+		const __dshPurgeSelfUpdate = (() => {
+			var React = require("react");
+			var module = { exports: {} };
+			var exports = module.exports;
+			Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
+			let react = require("react");
+			let _deepseek_ai_dsh_client_ui_primitives = require("@deepseek-ai/dsh-client-ui-primitives");
+			//#region packages/util/community-update/src/version.ts
+			const SEMVER_RE = /* @__PURE__ */ new RegExp("^v?(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$");
+			/**
+			* Parse one strict semantic version string (with optional leading `v`).
+			* @param raw - raw version text.
+			* @returns parsed version fields, or `undefined` when invalid.
+			*/
+			function parseSemver(raw) {
+				const match = SEMVER_RE.exec(raw.trim());
+				if (match === null) return void 0;
+				const prerelease = match[4] === void 0 ? [] : match[4].split(".").map((part) => /^\d+$/.test(part) ? Number(part) : part);
+				return {
+					major: Number(match[1]),
+					minor: Number(match[2]),
+					patch: Number(match[3]),
+					prerelease
+				};
+			}
+			/**
+			* Compare two SemVer 2.0 versions (`> 0` when `left` is newer than `right`).
+			* @param left - candidate version.
+			* @param right - baseline version.
+			* @returns `-1`, `0`, or `1` per SemVer precedence, or `0` if either is invalid.
+			*/
+			function compareSemver(left, right) {
+				const a = parseSemver(left);
+				const b = parseSemver(right);
+				if (a === void 0 || b === void 0) return 0;
+				if (a.major !== b.major) return a.major > b.major ? 1 : -1;
+				if (a.minor !== b.minor) return a.minor > b.minor ? 1 : -1;
+				if (a.patch !== b.patch) return a.patch > b.patch ? 1 : -1;
+				if (a.prerelease.length === 0 && b.prerelease.length === 0) return 0;
+				if (a.prerelease.length === 0) return 1;
+				if (b.prerelease.length === 0) return -1;
+				const len = Math.max(a.prerelease.length, b.prerelease.length);
+				for (let i = 0; i < len; i++) {
+					const segA = a.prerelease[i];
+					const segB = b.prerelease[i];
+					if (segA === void 0) return -1;
+					if (segB === void 0) return 1;
+					if (segA === segB) continue;
+					if (typeof segA === "number" && typeof segB === "number") return segA > segB ? 1 : -1;
+					if (typeof segA === "number") return -1;
+					if (typeof segB === "number") return 1;
+					return segA > segB ? 1 : -1;
+				}
+				return 0;
+			}
+			/**
+			* Extract the semantic version from an archive filename matching `<assetPrefix><version>.tgz`.
+			* @param filename - archive file basename.
+			* @param assetPrefix - package tarball prefix including trailing `-`.
+			* @returns semantic version string, or `undefined` when malformed.
+			*/
+			function parseReleaseAssetVersion(filename, assetPrefix) {
+				if (!filename.startsWith(assetPrefix) || !filename.endsWith(".tgz")) return void 0;
+				const version = filename.slice(assetPrefix.length, -4);
+				return parseSemver(version) === void 0 ? void 0 : version;
+			}
+			/**
+			* Verify that an update tarball URL points strictly to a GitHub Release archive of `repo`.
+			* @param candidate - URL to inspect.
+			* @param repo - GitHub `owner/name` slug.
+			* @param assetPrefix - expected archive prefix including trailing `-`.
+			* @returns true when the URL is safe to hand to `pluginManager.installBundle`.
+			*/
+			function isAllowedReleaseTarballUrl(candidate, repo, assetPrefix) {
+				let parsed;
+				try {
+					parsed = new URL(candidate);
+				} catch {
+					return false;
+				}
+				if (parsed.protocol !== "https:" || parsed.hostname !== "github.com") return false;
+				if (parsed.username !== "" || parsed.password !== "" || parsed.search !== "" || parsed.hash !== "") return false;
+				const expectedPrefix = `/${repo}/releases/download/`;
+				if (!parsed.pathname.startsWith(expectedPrefix)) return false;
+				const segments = parsed.pathname.slice(expectedPrefix.length).split("/");
+				if (segments.length !== 2) return false;
+				const [tag, file] = segments;
+				if (tag === void 0 || tag === "" || tag === "." || tag === ".." || file === void 0) return false;
+				return parseReleaseAssetVersion(file, assetPrefix) !== void 0;
+			}
+			function escapeRegExp(text) {
+				return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+			}
+			/**
+			* Extract the newest matching Release download URL from README markdown.
+			* @param markdown - README contents.
+			* @param repo - GitHub `owner/name` slug.
+			* @param assetPrefix - archive prefix including trailing `-`.
+			* @returns best parsed candidate, or `undefined` when none match.
+			*/
+			function parseReadmeReleaseEntry(markdown, repo, assetPrefix) {
+				const pattern = new RegExp(`https://github\\.com/${escapeRegExp(repo)}/releases/download/([^/\\s<>)]+)/(${escapeRegExp(assetPrefix)}[^/\\s<>)]+\\.tgz)`, "g");
+				let best;
+				for (const match of markdown.matchAll(pattern)) {
+					const tarballUrl = match[0];
+					const releaseTag = match[1];
+					const filename = match[2];
+					if (releaseTag === void 0 || filename === void 0) continue;
+					if (!isAllowedReleaseTarballUrl(tarballUrl, repo, assetPrefix)) continue;
+					const version = parseReleaseAssetVersion(filename, assetPrefix);
+					if (version === void 0) continue;
+					const candidate = {
+						releaseTag,
+						version,
+						tarballUrl,
+						releasePageUrl: `https://github.com/${repo}/releases/tag/${encodeURIComponent(releaseTag)}`
+					};
+					if (best === void 0 || compareSemver(candidate.version, best.version) > 0) best = candidate;
+				}
+				return best;
+			}
+			//#endregion
+			//#region packages/util/community-update/src/updater.ts
+			/** Default GitHub repository hosting the community bundle releases. */
+			const DEFAULT_COMMUNITY_REPO = "eiritsu/DeepSeek-Harness-plugins";
+			const STORAGE_PREFIX = "dsh-community-update:";
+			const EVENT_NAME = "dsh-community-update";
+			const STATUS_TTL_MS = 15 * 6e4;
+			const CHECK_CACHE_TTL_MS = 5 * 6e4;
+			const LIST_BUNDLES_TIMEOUT_MS = 3e3;
+			const API_FETCH_TIMEOUT_MS = 6e3;
+			const README_FETCH_TIMEOUT_MS = 5e3;
+			const checkCache = /* @__PURE__ */ new Map();
+			async function withTimeout(work, timeoutMs, label) {
+				let timer;
+				try {
+					return await Promise.race([work, new Promise((_resolve, reject) => {
+						timer = setTimeout(() => {
+							reject(/* @__PURE__ */ new Error(`${label} timed out after ${String(timeoutMs)}ms`));
+						}, timeoutMs);
+					})]);
+				} finally {
+					if (timer !== void 0) clearTimeout(timer);
+				}
+			}
+			async function fetchWithTimeout(fetcher, url, init, timeoutMs, label) {
+				const controller = new AbortController();
+				let timer;
+				try {
+					const requestInit = {
+						...init,
+						cache: "no-store",
+						signal: controller.signal
+					};
+					return await Promise.race([fetcher(url, requestInit), new Promise((_resolve, reject) => {
+						timer = setTimeout(() => {
+							const error = /* @__PURE__ */ new Error(`${label} timed out after ${String(timeoutMs)}ms`);
+							controller.abort(error);
+							reject(error);
+						}, timeoutMs);
+					})]);
+				} finally {
+					if (timer !== void 0) clearTimeout(timer);
+				}
+			}
+			function storageKey(packageName) {
+				return `${STORAGE_PREFIX}${packageName}`;
+			}
+			function nowMs() {
+				return Date.now();
+			}
+			function emptyStatus(currentVersion) {
+				return {
+					phase: "idle",
+					fromVersion: currentVersion,
+					updatedAt: nowMs()
+				};
+			}
+			/**
+			* Read any recent persisted self-update status from `sessionStorage`.
+			* @param packageName - bundle package name.
+			* @param currentVersion - version currently running in the browser.
+			* @returns recent status, or an idle status when absent/expired.
+			*/
+			function readPersistedUpdateStatus(packageName, currentVersion) {
+				if (typeof window === "undefined") return emptyStatus(currentVersion);
+				try {
+					const raw = window.sessionStorage.getItem(storageKey(packageName));
+					if (raw === null) return emptyStatus(currentVersion);
+					const parsed = JSON.parse(raw);
+					if (typeof parsed.phase !== "string" || typeof parsed.updatedAt !== "number") return emptyStatus(currentVersion);
+					if (nowMs() - parsed.updatedAt > STATUS_TTL_MS) {
+						window.sessionStorage.removeItem(storageKey(packageName));
+						return emptyStatus(currentVersion);
+					}
+					return {
+						phase: parsed.phase,
+						fromVersion: typeof parsed.fromVersion === "string" ? parsed.fromVersion : currentVersion,
+						...typeof parsed.toVersion === "string" ? { toVersion: parsed.toVersion } : {},
+						...typeof parsed.releaseTag === "string" ? { releaseTag: parsed.releaseTag } : {},
+						...typeof parsed.tarballUrl === "string" ? { tarballUrl: parsed.tarballUrl } : {},
+						...parsed.rolledBack === true ? { rolledBack: true } : {},
+						...typeof parsed.error === "string" ? { error: parsed.error } : {},
+						updatedAt: parsed.updatedAt
+					};
+				} catch {
+					return emptyStatus(currentVersion);
+				}
+			}
+			/**
+			* Persist status to `sessionStorage` and notify live listeners across bundle reloads.
+			* @param packageName - bundle package name.
+			* @param status - next status snapshot (or `undefined` to clear).
+			*/
+			function writePersistedUpdateStatus(packageName, status) {
+				if (typeof window === "undefined") return;
+				try {
+					if (status === void 0) window.sessionStorage.removeItem(storageKey(packageName));
+					else window.sessionStorage.setItem(storageKey(packageName), JSON.stringify(status));
+					window.dispatchEvent(new CustomEvent(EVENT_NAME, { detail: { packageName } }));
+				} catch {}
+			}
+			function selectNewestCandidate(releases, repo, assetPrefix) {
+				let best;
+				for (const release of releases) {
+					if (release.draft === true || typeof release.tag_name !== "string" || !Array.isArray(release.assets)) continue;
+					for (const rawAsset of release.assets) {
+						if (typeof rawAsset.name !== "string" || typeof rawAsset.browser_download_url !== "string") continue;
+						if (!isAllowedReleaseTarballUrl(rawAsset.browser_download_url, repo, assetPrefix)) continue;
+						const version = parseReleaseAssetVersion(rawAsset.name, assetPrefix);
+						if (version === void 0) continue;
+						const candidate = {
+							releaseTag: release.tag_name,
+							version,
+							tarballUrl: rawAsset.browser_download_url,
+							releasePageUrl: typeof release.html_url === "string" ? release.html_url : `https://github.com/${repo}/releases/tag/${encodeURIComponent(release.tag_name)}`,
+							...typeof release.published_at === "string" ? { publishedAt: release.published_at } : {}
+						};
+						if (best === void 0) {
+							best = candidate;
+							continue;
+						}
+						const versionCmp = compareSemver(candidate.version, best.version);
+						if (versionCmp > 0 || versionCmp === 0 && (candidate.publishedAt ?? "") > (best.publishedAt ?? "")) best = candidate;
+					}
+				}
+				return best;
+			}
+			function finalizeCandidate(candidate, currentVersion, installedSource) {
+				return {
+					...candidate,
+					updateAvailable: compareSemver(candidate.version, currentVersion) > 0,
+					sourceDiffers: installedSource !== void 0 && installedSource !== candidate.tarballUrl
+				};
+			}
+			/**
+			* Query GitHub Releases (with README fallback) for the newest archive of `spec`.
+			* @param spec - bundle update metadata.
+			* @param installedSource - currently installed source string if known.
+			* @param fetcher - fetch implementation (injectable for tests).
+			* @returns matching release details, or `undefined` when no release matches.
+			*/
+			async function checkCommunityReleaseUpdate(spec, installedSource, fetcher = fetch) {
+				const repo = spec.repo ?? "eiritsu/DeepSeek-Harness-plugins";
+				let apiError;
+				try {
+					const response = await fetchWithTimeout(fetcher, `https://api.github.com/repos/${repo}/releases?per_page=15`, { headers: { accept: "application/vnd.github+json" } }, API_FETCH_TIMEOUT_MS, "GitHub Releases API");
+					if (!response.ok) apiError = /* @__PURE__ */ new Error(`GitHub Releases API returned HTTP ${response.status}`);
+					else {
+						const payload = await withTimeout(response.json(), API_FETCH_TIMEOUT_MS, "GitHub Releases JSON");
+						if (Array.isArray(payload)) {
+							const picked = selectNewestCandidate(payload, repo, spec.assetPrefix);
+							if (picked !== void 0) return finalizeCandidate(picked, spec.currentVersion, installedSource);
+						}
+					}
+				} catch (error) {
+					apiError = error instanceof Error ? error : new Error(String(error));
+				}
+				for (const fallbackUrl of [`https://raw.githubusercontent.com/${repo}/main/README.md`, `https://cdn.jsdelivr.net/gh/${repo}@main/README.md`]) try {
+					const readmeResponse = await fetchWithTimeout(fetcher, fallbackUrl, void 0, README_FETCH_TIMEOUT_MS, "Release index mirror");
+					if (readmeResponse.ok) {
+						const parsed = parseReadmeReleaseEntry(await withTimeout(readmeResponse.text(), README_FETCH_TIMEOUT_MS, "Release index text"), repo, spec.assetPrefix);
+						if (parsed !== void 0) return finalizeCandidate(parsed, spec.currentVersion, installedSource);
+					} else if (apiError === void 0) apiError = /* @__PURE__ */ new Error(`Release fallback returned HTTP ${readmeResponse.status}`);
+				} catch (error) {
+					if (apiError === void 0) apiError = error instanceof Error ? error : new Error(String(error));
+				}
+				if (apiError !== void 0) throw apiError;
+			}
+			function envelopeErrorMessage(envelope, fallback) {
+				if (!envelope.ok) return envelope.error.message ?? envelope.error.code ?? fallback;
+				return envelope.value.error?.diagnostic ?? envelope.value.error?.message ?? envelope.value.error?.code ?? fallback;
+			}
+			function nextRequestId() {
+				if (typeof globalThis.crypto.randomUUID === "function") return globalThis.crypto.randomUUID();
+				return `dsh-update-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+			}
+			/**
+			* Automatically uninstall the running bundle and install the target Release archive, rolling back on failure.
+			* @param pluginManager - persistent `ctx.root.get('remote.pluginManager')` proxy.
+			* @param spec - bundle identity and repository settings.
+			* @param target - validated release archive to install.
+			* @returns final persisted status after uninstall + install + optional rollback.
+			*/
+			async function runAutoUninstallInstall(pluginManager, spec, target) {
+				const repo = spec.repo ?? "eiritsu/DeepSeek-Harness-plugins";
+				if (!isAllowedReleaseTarballUrl(target.tarballUrl, repo, spec.assetPrefix)) {
+					const invalid = {
+						phase: "failed",
+						fromVersion: spec.currentVersion,
+						toVersion: target.version,
+						releaseTag: target.releaseTag,
+						error: "Refused untrusted update tarball URL",
+						updatedAt: nowMs()
+					};
+					writePersistedUpdateStatus(spec.packageName, invalid);
+					return invalid;
+				}
+				if (!pluginManager.removeBundle || !pluginManager.installBundle) {
+					const unavailable = {
+						phase: "failed",
+						fromVersion: spec.currentVersion,
+						toVersion: target.version,
+						releaseTag: target.releaseTag,
+						error: "PluginManager remote service is unavailable",
+						updatedAt: nowMs()
+					};
+					writePersistedUpdateStatus(spec.packageName, unavailable);
+					return unavailable;
+				}
+				let wasEnabled = true;
+				let previousSource;
+				if (pluginManager.listBundles) try {
+					const listed = await withTimeout(pluginManager.listBundles(), LIST_BUNDLES_TIMEOUT_MS, "pluginManager.listBundles");
+					if (listed.ok) {
+						const entry = listed.value.find((item) => item.name === spec.packageName);
+						if (entry !== void 0) {
+							if (entry.enabled !== void 0) wasEnabled = entry.enabled;
+							if (entry.installed === true && entry.availability !== "installation") previousSource = entry.source;
+						}
+					}
+				} catch {}
+				writePersistedUpdateStatus(spec.packageName, {
+					phase: "removing",
+					fromVersion: spec.currentVersion,
+					toVersion: target.version,
+					releaseTag: target.releaseTag,
+					tarballUrl: target.tarballUrl,
+					updatedAt: nowMs()
+				});
+				let removedOk = false;
+				let removedSkippedForNoHmr = false;
+				try {
+					const removed = await pluginManager.removeBundle(spec.packageName);
+					if (!removed.ok) {
+						const failed = {
+							phase: "failed",
+							fromVersion: spec.currentVersion,
+							toVersion: target.version,
+							releaseTag: target.releaseTag,
+							error: envelopeErrorMessage(removed, "Failed to uninstall existing plugin"),
+							updatedAt: nowMs()
+						};
+						writePersistedUpdateStatus(spec.packageName, failed);
+						return failed;
+					}
+					if (removed.value.application === "failed") if (removed.value.error?.code === "stop-profile") removedSkippedForNoHmr = true;
+					else {
+						const failed = {
+							phase: "failed",
+							fromVersion: spec.currentVersion,
+							toVersion: target.version,
+							releaseTag: target.releaseTag,
+							error: envelopeErrorMessage(removed, "Failed to uninstall existing plugin"),
+							updatedAt: nowMs()
+						};
+						writePersistedUpdateStatus(spec.packageName, failed);
+						return failed;
+					}
+					removedOk = !removedSkippedForNoHmr;
+				} catch (error) {
+					const failed = {
+						phase: "failed",
+						fromVersion: spec.currentVersion,
+						toVersion: target.version,
+						releaseTag: target.releaseTag,
+						error: error instanceof Error ? error.message : String(error),
+						updatedAt: nowMs()
+					};
+					writePersistedUpdateStatus(spec.packageName, failed);
+					return failed;
+				}
+				writePersistedUpdateStatus(spec.packageName, {
+					phase: "installing",
+					fromVersion: spec.currentVersion,
+					toVersion: target.version,
+					releaseTag: target.releaseTag,
+					tarballUrl: target.tarballUrl,
+					updatedAt: nowMs()
+				});
+				let installed;
+				try {
+					installed = await pluginManager.installBundle(target.tarballUrl, {
+						enabled: wasEnabled,
+						requestId: nextRequestId()
+					});
+				} catch (error) {
+					installed = {
+						ok: false,
+						error: { message: error instanceof Error ? error.message : String(error) }
+					};
+				}
+				if (!installed.ok || installed.value.application === "failed" || installed.value.application === "cancelled") {
+					let rolledBack = false;
+					if (removedOk && previousSource !== void 0) try {
+						const restored = await pluginManager.installBundle(previousSource, {
+							enabled: wasEnabled,
+							requestId: nextRequestId()
+						});
+						rolledBack = restored.ok && restored.value.application !== "failed" && restored.value.application !== "cancelled";
+					} catch {
+						rolledBack = false;
+					}
+					const failed = {
+						phase: "failed",
+						fromVersion: spec.currentVersion,
+						toVersion: target.version,
+						releaseTag: target.releaseTag,
+						...rolledBack ? { rolledBack: true } : {},
+						error: envelopeErrorMessage(installed, "Failed to install updated plugin archive"),
+						updatedAt: nowMs()
+					};
+					writePersistedUpdateStatus(spec.packageName, failed);
+					return failed;
+				}
+				if (wasEnabled && installed.value.application !== "restart-required" && pluginManager.setBundleEnabled) try {
+					await pluginManager.setBundleEnabled(spec.packageName, true);
+				} catch {}
+				const finalStatus = {
+					phase: installed.value.application === "restart-required" || removedSkippedForNoHmr ? "restart-required" : "done",
+					fromVersion: spec.currentVersion,
+					toVersion: target.version,
+					releaseTag: target.releaseTag,
+					tarballUrl: target.tarballUrl,
+					updatedAt: nowMs()
+				};
+				writePersistedUpdateStatus(spec.packageName, finalStatus);
+				return finalStatus;
+			}
+			/**
+			* Create a self-update controller backed by `ctx.root.get('remote.pluginManager')`.
+			* @param ctx - plugin browser context.
+			* @param spec - bundle metadata.
+			* @param fetcher - optional fetch implementation for tests.
+			* @returns store and action controller.
+			*/
+			function createCommunityUpdateController(ctx, spec, fetcher = fetch) {
+				const initialStatus = readPersistedUpdateStatus(spec.packageName, spec.currentVersion);
+				let snapshot = {
+					checking: false,
+					busy: initialStatus.phase === "removing" || initialStatus.phase === "installing",
+					status: initialStatus
+				};
+				const listeners = /* @__PURE__ */ new Set();
+				let disposed = false;
+				let inFlightCheck;
+				const emit = () => {
+					for (const listener of listeners) listener();
+				};
+				const patch = (next) => {
+					if (disposed) return;
+					snapshot = {
+						...snapshot,
+						...next
+					};
+					emit();
+				};
+				const resolveManager = () => {
+					const get = ctx.get;
+					if (typeof get !== "function") return void 0;
+					const direct = get.call(ctx, "remote.pluginManager");
+					if (direct !== void 0) return direct;
+					return get.call(ctx, "remote")?.pluginManager;
+				};
+				const syncFromStorage = () => {
+					const status = readPersistedUpdateStatus(spec.packageName, spec.currentVersion);
+					patch({
+						status,
+						busy: status.phase === "removing" || status.phase === "installing"
+					});
+				};
+				const onWindowEvent = (event) => {
+					if (event.detail?.packageName === spec.packageName) syncFromStorage();
+				};
+				if (typeof window !== "undefined") window.addEventListener(EVENT_NAME, onWindowEvent);
+				const check = (force = false) => {
+					if (disposed) return Promise.resolve();
+					if (inFlightCheck !== void 0) return inFlightCheck;
+					const cached = checkCache.get(spec.packageName);
+					if (!force && cached !== void 0 && nowMs() - cached.checkedAt < CHECK_CACHE_TTL_MS) {
+						if (snapshot.release !== cached.release || snapshot.checking) patch({
+							checking: false,
+							release: cached.release
+						});
+						return Promise.resolve();
+					}
+					const run = (async () => {
+						patch({
+							checking: true,
+							checkError: void 0
+						});
+						let installedSource = snapshot.installedSource;
+						try {
+							const manager = resolveManager();
+							if (manager?.listBundles) try {
+								const listed = await withTimeout(manager.listBundles(), LIST_BUNDLES_TIMEOUT_MS, "pluginManager.listBundles");
+								if (listed.ok) installedSource = listed.value.find((item) => item.name === spec.packageName)?.source;
+							} catch {}
+							const release = await checkCommunityReleaseUpdate(spec, installedSource, fetcher);
+							checkCache.set(spec.packageName, {
+								release,
+								checkedAt: nowMs()
+							});
+							patch({
+								checking: false,
+								release,
+								...installedSource === void 0 ? {} : { installedSource }
+							});
+						} catch (error) {
+							patch({
+								checking: false,
+								checkError: error instanceof Error ? error.message : String(error),
+								...installedSource === void 0 ? {} : { installedSource }
+							});
+						} finally {
+							inFlightCheck = void 0;
+							if (snapshot.checking) patch({ checking: false });
+						}
+					})();
+					inFlightCheck = run;
+					return run;
+				};
+				const applyUpdate = async () => {
+					if (snapshot.busy) return;
+					const manager = resolveManager();
+					if (manager === void 0) {
+						const failed = {
+							phase: "failed",
+							fromVersion: spec.currentVersion,
+							error: "PluginManager remote service is unavailable",
+							updatedAt: nowMs()
+						};
+						writePersistedUpdateStatus(spec.packageName, failed);
+						patch({ status: failed });
+						return;
+					}
+					let target = snapshot.release;
+					if (target === void 0) {
+						await check(true);
+						target = snapshot.release;
+					}
+					if (target === void 0) return;
+					runAutoUninstallInstall(manager, spec, target);
+				};
+				return {
+					getSnapshot: () => snapshot,
+					subscribe: (listener) => {
+						listeners.add(listener);
+						return () => {
+							listeners.delete(listener);
+						};
+					},
+					ensureChecked: () => {
+						if (!snapshot.checking && snapshot.release === void 0 && snapshot.checkError === void 0) check(false);
+					},
+					check,
+					applyUpdate,
+					dismissStatus: () => {
+						writePersistedUpdateStatus(spec.packageName, void 0);
+						patch({
+							status: emptyStatus(spec.currentVersion),
+							busy: false
+						});
+					},
+					dispose: () => {
+						disposed = true;
+						if (typeof window !== "undefined") window.removeEventListener(EVENT_NAME, onWindowEvent);
+						listeners.clear();
+					}
+				};
+			}
+			//#endregion
+			//#region packages/util/community-update/src/ui.tsx
+			/** Shared Plugins detail badge, header action, and update section UI. */
+			/** Localized strings registered under each bundle's own update namespace. */
+			const communityUpdateEn = {
+				badgeUpdate: "Update {version}",
+				actionCheck: "Check updates",
+				actionChecking: "Checking…",
+				actionUpdate: "Update to {version}",
+				actionReinstall: "Reinstall release",
+				actionUpdating: "Updating…",
+				sectionTitle: "Release updates",
+				sectionSummary: "Automatically uninstalls the old archive and installs the latest GitHub Release.",
+				currentVersion: "Installed",
+				latestRelease: "Latest Release",
+				notChecked: "Not checked yet",
+				statusRemoving: "Uninstalling current package…",
+				statusInstalling: "Installing {tag} ({version})… The plugin will reload automatically.",
+				statusDone: "Updated to {version} ({tag}).",
+				statusRestart: "Installed {version} ({tag}). Restart the app to finish applying changes.",
+				statusFailed: "Update failed: {message}",
+				statusRolledBack: "Update failed ({message}); restored the previous version.",
+				dismiss: "Dismiss",
+				openRelease: "View Release"
+			};
+			const communityUpdateZh = {
+				badgeUpdate: "可更新 {version}",
+				actionCheck: "检查更新",
+				actionChecking: "检查中…",
+				actionUpdate: "更新到 {version}",
+				actionReinstall: "重装此版本",
+				actionUpdating: "更新中…",
+				sectionTitle: "版本更新",
+				sectionSummary: "自动执行卸载旧版本并重新安装 GitHub Release 压缩包，安装失败时自动回滚。",
+				currentVersion: "当前版本",
+				latestRelease: "最新 Release",
+				notChecked: "尚未检查",
+				statusRemoving: "正在卸载旧版本…",
+				statusInstalling: "正在安装 {tag}（{version}）… 插件将自动重载生效。",
+				statusDone: "已完成更新：{version}（{tag}）。",
+				statusRestart: "已安装 {version}（{tag}），请重启应用生效。",
+				statusFailed: "更新失败：{message}",
+				statusRolledBack: "更新失败（{message}），已自动回滚到原版本。",
+				dismiss: "知道了",
+				openRelease: "查看 Release"
+			};
+			const SECTION_STYLE = {
+				border: "1px solid var(--dsw-alias-border-l2)",
+				borderRadius: "var(--dsw-radius-lg, 12px)",
+				padding: "16px",
+				display: "flex",
+				flexDirection: "column",
+				gap: "12px"
+			};
+			const ROW_STYLE = {
+				display: "flex",
+				alignItems: "center",
+				justifyContent: "space-between",
+				gap: "12px",
+				flexWrap: "wrap"
+			};
+			const META_STYLE = {
+				display: "flex",
+				alignItems: "center",
+				gap: "8px",
+				flexWrap: "wrap",
+				fontSize: "13px",
+				color: "var(--dsw-alias-label-secondary)"
+			};
+			const MUTED_STYLE = {
+				margin: 0,
+				fontSize: "13px",
+				lineHeight: 1.5,
+				color: "var(--dsw-alias-label-tertiary)"
+			};
+			const ERROR_STYLE = {
+				margin: 0,
+				fontSize: "13px",
+				lineHeight: 1.5,
+				color: "var(--dsw-alias-state-danger-primary, #d92d20)"
+			};
+			function useUpdateState(controller, active) {
+				const snapshot = (0, react.useSyncExternalStore)((listener) => controller.subscribe(listener), () => controller.getSnapshot(), () => controller.getSnapshot());
+				(0, react.useEffect)(() => {
+					if (active) controller.ensureChecked();
+				}, [controller, active]);
+				return snapshot;
+			}
+			function targetBundleMatches(props, packageName) {
+				return props.subject.kind === "bundle" && props.subject.pkg.name === packageName;
+			}
+			function createDetailComponents(controller, spec) {
+				function UpdateBadge(props) {
+					const active = targetBundleMatches(props, spec.packageName);
+					const state = useUpdateState(controller, active);
+					if (!active) return null;
+					if (!state.release?.updateAvailable) return null;
+					return /* @__PURE__ */ React.createElement(_deepseek_ai_dsh_client_ui_primitives.Tag, { tone: "info" }, props.t("badgeUpdate", { version: state.release.version }));
+				}
+				function UpdateActions(props) {
+					const active = targetBundleMatches(props, spec.packageName);
+					const state = useUpdateState(controller, active);
+					if (!active) return null;
+					const { release, checking, busy } = state;
+					if (busy) return /* @__PURE__ */ React.createElement(_deepseek_ai_dsh_client_ui_primitives.Button, {
+						variant: "outline",
+						size: "sm",
+						icon: /* @__PURE__ */ React.createElement(_deepseek_ai_dsh_client_ui_primitives.IconRefreshOutlineRegular, { size: 13 }),
+						disabled: true
+					}, props.t("actionUpdating"));
+					if (release !== void 0 && (release.updateAvailable || release.sourceDiffers)) return /* @__PURE__ */ React.createElement(_deepseek_ai_dsh_client_ui_primitives.Button, {
+						variant: "primary",
+						size: "sm",
+						icon: /* @__PURE__ */ React.createElement(_deepseek_ai_dsh_client_ui_primitives.IconRefreshOutlineRegular, { size: 13 }),
+						onClick: () => {
+							controller.applyUpdate();
+						}
+					}, props.t(release.updateAvailable ? "actionUpdate" : "actionReinstall", { version: release.version }));
+					return /* @__PURE__ */ React.createElement(_deepseek_ai_dsh_client_ui_primitives.Button, {
+						variant: "outline",
+						size: "sm",
+						icon: /* @__PURE__ */ React.createElement(_deepseek_ai_dsh_client_ui_primitives.IconRefreshOutlineRegular, { size: 13 }),
+						disabled: checking,
+						onClick: () => {
+							controller.check(true);
+						}
+					}, props.t(checking ? "actionChecking" : "actionCheck"));
+				}
+				function UpdateSection(props) {
+					const active = targetBundleMatches(props, spec.packageName);
+					const state = useUpdateState(controller, active);
+					if (!active) return null;
+					const { release, checking, busy, checkError, status } = state;
+					const installButtonLabel = busy ? props.t("actionUpdating") : release?.updateAvailable ? props.t("actionUpdate", { version: release.version }) : props.t("actionReinstall");
+					return /* @__PURE__ */ React.createElement("section", {
+						style: SECTION_STYLE,
+						"data-community-self-update": spec.packageName
+					}, /* @__PURE__ */ React.createElement("div", { style: ROW_STYLE }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h4", { style: {
+						margin: 0,
+						fontSize: "14px",
+						lineHeight: "20px"
+					} }, props.t("sectionTitle")), /* @__PURE__ */ React.createElement("p", { style: MUTED_STYLE }, props.t("sectionSummary"))), /* @__PURE__ */ React.createElement("div", { style: {
+						display: "flex",
+						alignItems: "center",
+						gap: "8px",
+						flexWrap: "wrap"
+					} }, /* @__PURE__ */ React.createElement(_deepseek_ai_dsh_client_ui_primitives.Button, {
+						variant: "outline",
+						size: "sm",
+						disabled: checking || busy,
+						onClick: () => {
+							controller.check(true);
+						}
+					}, props.t(checking ? "actionChecking" : "actionCheck")), release !== void 0 ? /* @__PURE__ */ React.createElement(_deepseek_ai_dsh_client_ui_primitives.Button, {
+						variant: release.updateAvailable || release.sourceDiffers ? "primary" : "outline",
+						size: "sm",
+						icon: /* @__PURE__ */ React.createElement(_deepseek_ai_dsh_client_ui_primitives.IconRefreshOutlineRegular, { size: 13 }),
+						disabled: busy,
+						onClick: () => {
+							controller.applyUpdate();
+						}
+					}, installButtonLabel) : null)), /* @__PURE__ */ React.createElement("div", { style: META_STYLE }, /* @__PURE__ */ React.createElement("span", null, props.t("currentVersion"), ": ", /* @__PURE__ */ React.createElement("code", null, spec.currentVersion)), /* @__PURE__ */ React.createElement("span", null, "·"), /* @__PURE__ */ React.createElement("span", null, props.t("latestRelease"), ":", " ", release === void 0 ? props.t("notChecked") : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("code", null, release.version), " (", /* @__PURE__ */ React.createElement("code", null, release.releaseTag), ")")), release !== void 0 ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("span", null, "·"), /* @__PURE__ */ React.createElement("a", {
+						href: release.releasePageUrl,
+						target: "_blank",
+						rel: "noreferrer"
+					}, props.t("openRelease"))) : null), checkError !== void 0 ? /* @__PURE__ */ React.createElement("p", {
+						style: ERROR_STYLE,
+						role: "alert"
+					}, checkError) : null, status.phase === "removing" ? /* @__PURE__ */ React.createElement("p", {
+						style: MUTED_STYLE,
+						role: "status"
+					}, props.t("statusRemoving")) : null, status.phase === "installing" ? /* @__PURE__ */ React.createElement("p", {
+						style: MUTED_STYLE,
+						role: "status"
+					}, props.t("statusInstalling", {
+						tag: status.releaseTag ?? "",
+						version: status.toVersion ?? ""
+					})) : null, status.phase === "done" ? /* @__PURE__ */ React.createElement("div", {
+						style: ROW_STYLE,
+						role: "status"
+					}, /* @__PURE__ */ React.createElement(_deepseek_ai_dsh_client_ui_primitives.Tag, { tone: "success" }, props.t("statusDone", {
+						version: status.toVersion ?? spec.currentVersion,
+						tag: status.releaseTag ?? ""
+					})), /* @__PURE__ */ React.createElement(_deepseek_ai_dsh_client_ui_primitives.Button, {
+						variant: "ghost",
+						size: "sm",
+						onClick: () => {
+							controller.dismissStatus();
+						}
+					}, props.t("dismiss"))) : null, status.phase === "restart-required" ? /* @__PURE__ */ React.createElement("div", {
+						style: ROW_STYLE,
+						role: "status"
+					}, /* @__PURE__ */ React.createElement(_deepseek_ai_dsh_client_ui_primitives.Tag, { tone: "warning" }, props.t("statusRestart", {
+						version: status.toVersion ?? spec.currentVersion,
+						tag: status.releaseTag ?? ""
+					})), /* @__PURE__ */ React.createElement(_deepseek_ai_dsh_client_ui_primitives.Button, {
+						variant: "ghost",
+						size: "sm",
+						onClick: () => {
+							controller.dismissStatus();
+						}
+					}, props.t("dismiss"))) : null, status.phase === "failed" ? /* @__PURE__ */ React.createElement("div", {
+						style: ROW_STYLE,
+						role: "alert"
+					}, /* @__PURE__ */ React.createElement("p", { style: ERROR_STYLE }, props.t(status.rolledBack ? "statusRolledBack" : "statusFailed", { message: status.error ?? "Unknown error" })), /* @__PURE__ */ React.createElement(_deepseek_ai_dsh_client_ui_primitives.Button, {
+						variant: "ghost",
+						size: "sm",
+						onClick: () => {
+							controller.dismissStatus();
+						}
+					}, props.t("dismiss"))) : null);
+				}
+				return {
+					UpdateBadge,
+					UpdateActions,
+					UpdateSection
+				};
+			}
+			/**
+			* Register localized self-update badge, header action, and detail section on a bundle's Plugins page.
+			* Effects attach to `ctx`, so disposing the plugin removes every registration automatically.
+			* @param ctx - plugin browser context carrying `locale` and `slots`.
+			* @param spec - package name, running version, archive prefix, and locale namespace.
+			* @returns controller instance for tests or imperative status checks.
+			*/
+			function registerCommunitySelfUpdate(ctx, spec) {
+				const ns = spec.localeNamespace;
+				const slug = spec.packageName.replace(/^@deepseek-ai\//, "");
+				const controller = createCommunityUpdateController(ctx, spec);
+				const { UpdateBadge, UpdateActions, UpdateSection } = createDetailComponents(controller, spec);
+				ctx.effect(() => () => {
+					controller.dispose();
+				}, `${slug}: update controller`);
+				ctx.effect(() => ctx.locale.register(ns, {
+					en: communityUpdateEn,
+					zh: communityUpdateZh
+				}), `${slug}: update locale`);
+				ctx.slots.inject("plugins.detail.badge", () => ctx.slots.register({
+					name: "plugins.detail.badge",
+					id: `${slug}-update-badge`,
+					locale: ns
+				}, UpdateBadge));
+				ctx.slots.inject("plugins.detail.actions", () => ctx.slots.register({
+					name: "plugins.detail.actions",
+					id: `${slug}-update-actions`,
+					locale: ns
+				}, UpdateActions));
+				ctx.slots.inject("plugins.detail.section", () => ctx.slots.register({
+					name: "plugins.detail.section",
+					id: `${slug}-update-section`,
+					locale: ns
+				}, UpdateSection));
+				return controller;
+			}
+			//#endregion
+			exports.DEFAULT_COMMUNITY_REPO = DEFAULT_COMMUNITY_REPO;
+			exports.checkCommunityReleaseUpdate = checkCommunityReleaseUpdate;
+			exports.communityUpdateEn = communityUpdateEn;
+			exports.communityUpdateZh = communityUpdateZh;
+			exports.compareSemver = compareSemver;
+			exports.createCommunityUpdateController = createCommunityUpdateController;
+			exports.isAllowedReleaseTarballUrl = isAllowedReleaseTarballUrl;
+			exports.parseReadmeReleaseEntry = parseReadmeReleaseEntry;
+			exports.parseReleaseAssetVersion = parseReleaseAssetVersion;
+			exports.parseSemver = parseSemver;
+			exports.readPersistedUpdateStatus = readPersistedUpdateStatus;
+			exports.registerCommunitySelfUpdate = registerCommunitySelfUpdate;
+			exports.runAutoUninstallInstall = runAutoUninstallInstall;
+			exports.writePersistedUpdateStatus = writePersistedUpdateStatus;
+			return module.exports;
+		})();
+/* __DSH_PURGE_SELF_UPDATE_END__ */
+
 		function apply(ctx) {
 			ctx.effect(() => ctx.locale.register(NS, { zh, en }), "dsh-purge: dictionaries");
 			const t = ctx.locale.bind(NS);
 			translate = t;
+			__dshPurgeSelfUpdate.registerCommunitySelfUpdate(ctx, {
+				packageName: "@deepseek-ai/dsh-purge",
+				currentVersion: "0.3.0-rc.1",
+				assetPrefix: "deepseek-ai-dsh-purge-",
+				localeNamespace: "communityUpdate.purge",
+			});
 			ctx.slots.inject("shell.overlay", () => ctx.slots.register({
 				name: "shell.overlay",
 				id: "dsh-purge-dock",

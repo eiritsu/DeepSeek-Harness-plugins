@@ -27,18 +27,105 @@ describe('@deepseek-ai/dsh-purge bundle verification', () => {
     expect(redteamEntry!.name).toBe('@deepseek-ai/dsh-purge/redteam')
   })
 
-  it('has package.json aligned to 0.2.2-rc.1 and repository standards', () => {
+  it('has package.json aligned to 0.3.0-rc.1 and repository standards', () => {
     const pkgPath = join(root, 'package.json')
     expect(existsSync(pkgPath)).toBe(true)
     const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'))
 
     expect(pkg.name).toBe('@deepseek-ai/dsh-purge')
-    expect(pkg.version).toBe('0.2.2-rc.1')
-    expect(pkg.dshTarget).toBe('0.2.2-rc.1')
+    expect(pkg.version).toBe('0.3.0-rc.1')
+    expect(pkg.dshTarget).toBe('0.3.0-rc.1')
     expect(pkg.dsh?.bundle?.patch).toBe('./cordis.patch.yml')
+    expect(pkg.dsh?.client?.inject).toContain('@deepseek-ai/dsh-client-ui-primitives')
     expect(pkg.exports['.']?.default).toBe('./lib/index.js')
     expect(pkg.exports['./client']).toBe('./client.js')
     expect(pkg.exports['./redteam']).toBe('./lib/redteam/index.js')
+  })
+
+  it('registers client.js slots including community self-update', async () => {
+    const { runInNewContext } = await import('node:vm')
+    const React = {
+      createElement: () => null,
+      Fragment: Symbol.for('react.fragment'),
+      useState: (v: unknown) => [v, () => {}],
+      useEffect: () => {},
+      useCallback: (fn: unknown) => fn,
+      useRef: (v: unknown) => ({ current: v }),
+      useSyncExternalStore: (_sub: unknown, snap: () => unknown) => snap(),
+      Component: function MockComponent() {},
+    }
+    const loaded: Record<string, { factory: (req: (id: string) => unknown) => Record<string, unknown> }> = {}
+    const source = readFileSync(join(root, 'client.js'), 'utf8')
+    runInNewContext(source, {
+      console,
+      setTimeout,
+      clearTimeout,
+      setInterval,
+      clearInterval,
+      URL,
+      fetch: async () => ({ ok: true, status: 200, text: async () => '{}', json: async () => ({}) }),
+      AbortController,
+      CustomEvent: class CustomEvent<T = unknown> {
+        readonly type: string
+        readonly detail: T | undefined
+        constructor(type: string, init?: { detail?: T }) {
+          this.type = type
+          this.detail = init?.detail
+        }
+      },
+      window: {
+        __ModuleLoader__: {
+          load(entry: { id: string; factory: (req: (id: string) => unknown) => Record<string, unknown> }) {
+            loaded[entry.id] = entry
+          },
+        },
+        addEventListener() {},
+        removeEventListener() {},
+        dispatchEvent() { return true },
+        location: { origin: 'http://localhost', href: 'http://localhost', port: '', hostname: 'localhost' },
+      },
+      navigator: { userAgent: 'node' },
+      document: { body: null, querySelector: () => null },
+    })
+    const reg = loaded['@deepseek-ai/dsh-purge']
+    expect(reg).toBeDefined()
+    const mod = reg!.factory((id: string) => {
+      if (id === 'react') return React
+      if (id === '@deepseek-ai/dsh-client-ui-primitives') {
+        return { Button: 'button', Tag: 'span', IconRefreshOutlineRegular: 'svg' }
+      }
+      throw new Error(`unexpected require: ${id}`)
+    }) as { name: string; inject: string[]; apply: (ctx: unknown) => void }
+    expect(mod.name).toBe('dsh-purge')
+    expect(mod.inject).toEqual(['slots', 'locale'])
+
+    const registeredSlots: string[] = []
+    const disposers: Array<() => void> = []
+    mod.apply({
+      effect(fn: () => (() => void) | undefined) {
+        const d = fn()
+        if (typeof d === 'function') disposers.push(d)
+        return () => {}
+      },
+      locale: {
+        register() { return () => {} },
+        bind: () => (k: string) => k,
+      },
+      slots: {
+        inject(name: string, fn: () => () => void) {
+          registeredSlots.push(name)
+          return fn()
+        },
+        register() { return () => {} },
+      },
+    })
+    expect(registeredSlots).toEqual(expect.arrayContaining([
+      'shell.overlay',
+      'plugins.detail.badge',
+      'plugins.detail.actions',
+      'plugins.detail.section',
+    ]))
+    for (const d of disposers) d()
   })
 
   it('exports valid main module from lib/index.js', async () => {

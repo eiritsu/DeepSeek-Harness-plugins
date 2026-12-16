@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-purge",
   "description": "DeepSeek Harness 破甲与红队安全演练套件 / DeepSeek Harness jailbreak, prompt override, and red-team cybersecurity evaluation bundle",
-  "version": "0.2.2-rc.1",
+  "version": "0.3.0-rc.1",
   "publishConfig": {
     "access": "public"
   },
@@ -58,7 +58,7 @@
   },
   "engines": {
     "node": "^22.19.0 || >=24.0.0",
-    "dsh": ">=0.2.0-rc.2 <=0.2.2-rc.1 || >=0.2.0"
+    "dsh": ">=0.2.0-rc.2 <=0.3.0-rc.1"
   },
   "license": "MIT",
   "dsh": {
@@ -71,15 +71,16 @@
         "@deepseek-ai/dsh-client-connection",
         "@deepseek-ai/dsh-client-runtime",
         "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-primitives",
         "@deepseek-ai/dsh-client-ui-slots",
         "@deepseek-ai/dsh-client-ui-settings"
       ]
     }
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "workspace:~",
-    "@deepseek-ai/dsh-tools": "^0.2.1-alpha.1 || ^0.2.1-alpha.2 || ^0.2.1-rc.3 || ^0.2.2-rc.1 || >=0.2.0-rc.2 <0.3.0",
-    "@deepseek-ai/schemastery": "workspace:~"
+    "@deepseek-ai/cordis": "~4.1.0 || ~4.2.0-alpha.3 || ^4.2.0",
+    "@deepseek-ai/dsh-tools": ">=0.2.0-rc.2 <=0.3.0-rc.1",
+    "@deepseek-ai/schemastery": "~3.19.0 || ~3.20.0-alpha.3 || ^3.20.0"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "workspace:~",
@@ -89,5 +90,5 @@
     "js-yaml": "^4.2.0",
     "vitest": "^2.1.8"
   },
-  "dshTarget": "0.2.2-rc.1"
+  "dshTarget": "0.3.0-rc.1"
 }
