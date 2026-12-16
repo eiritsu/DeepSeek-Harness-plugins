@@ -3,10 +3,23 @@ import path from "node:path";
 import { execFileSync, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
-import { isWshAscii, wshLiteral } from "./official-update.js";
 import { asarArchiveIsFile, hostFs } from "./extract-asar.js";
 import { hostPromptKeepsInject } from "./host-clean.js";
 import { atomicCopyFile, atomicWriteSync } from "./core.js";
+
+function wshLiteral(value) {
+  return JSON.stringify(String(value ?? "")).replace(/[\u007f-\uffff]/g, (ch) => {
+    return "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0");
+  });
+}
+
+function isWshAscii(source) {
+  const text = String(source || "");
+  for (let i = 0; i < text.length; i += 1) {
+    if (text.charCodeAt(i) > 0x7f) return false;
+  }
+  return true;
+}
 
 function restartUniqSuffix() {
   return `${process.pid}-${randomBytes(4).toString("hex")}`;
@@ -1285,7 +1298,7 @@ function officialRestartScript(exe, asar, dshHome) {
     "var promptFile = asar.replace(/app\\.asar$/i, 'app') + '\\\\dsh\\\\node_modules\\\\@deepseek-ai\\\\dsh-system-prompt\\\\lib\\\\index.js';",
     "var altFile = asar.replace(/app\\.asar$/i, 'app') + '\\\\node_modules\\\\@deepseek-ai\\\\dsh-system-prompt\\\\lib\\\\index.js';",
     "function readBody(file) { if (!fso.FileExists(file)) return ''; var tf = fso.OpenTextFile(file, 1); var body = tf.ReadAll(); tf.Close(); return body; }",
-    "function hostClean(body) { if (!body) return null; var ident = body.indexOf('[dsh-purge] identity stripped') >= 0; var kept = body.indexOf('[dsh-purge] complete prompt keeps waterfall inject') >= 0 || body.indexOf('[dsh-purge] complete prompt keeps inject') >= 0; if (ident && kept) return true; if (body.indexOf('system-prompt/assemble') < 0) return false; var identityLeft = body.indexOf('You are an AI agent powered by DeepSeek Harness.') >= 0; var drops = body.indexOf('transformed.sections : [completeSection]') >= 0; return !identityLeft && !drops; }",
+    "function hostClean(body) { if (!body) return null; var ident = body.indexOf('[dsh-purge] identity stripped') >= 0; var kept = body.indexOf('[dsh-purge] complete prompt keeps inject') >= 0 || body.indexOf('[dsh-purge] complete prompt keeps waterfall inject') >= 0; if (ident && kept) return true; if (body.indexOf('system-prompt/assemble') < 0) return false; var identityLeft = body.indexOf('You are an AI agent powered by DeepSeek Harness.') >= 0; var drops = (body.indexOf('if (completeSection !== void 0) presentation.sections = [completeSection];') >= 0 || body.indexOf('transformed.sections : [completeSection]') >= 0) && body.indexOf('[dsh-purge]') < 0; return !identityLeft && !drops; }",
     "var clean = false;",
     "var primary = hostClean(readBody(promptFile));",
     "var alt = hostClean(readBody(altFile));",

@@ -4,11 +4,7 @@ import path from "node:path";
 import { fsFor } from "./extract-asar.js";
 import * as core from "./core.js";
 import * as hostctl from "./host.js";
-import * as rules from "./rules.js";
-import * as skills from "./skills.js";
-import * as updater from "./update.js";
 import * as reapply from "./reapply.js";
-import * as officialUpdate from "./official-update.js";
 import {
   GLOBAL_PROMPT_ORDER,
   adaptInjectForMinimalPreset,
@@ -22,8 +18,6 @@ import {
 } from "./identity.js";
 import { capabilityProtocolText, CAPABILITY_SECTION } from "./capability-protocol.js";
 import { installSubagentRoleCapture, resolveSubagentRoleText } from "./redteam/role-section.js";
-import * as rewind from "./rewind.js";
-import * as continueRetry from "./continue-retry.js";
 import * as uninstaller from "./uninstall.js";
 import { readDrillGrant, writeDrillGrant } from "./drill-grant.js";
 import { installRegionGate, readAllowText, writeAllowText } from "./net-scope.js";
@@ -36,6 +30,15 @@ import {
   watchContextLife,
 } from "./settle-policy.js";
 
+function readPluginVersion() {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+    return String(pkg?.version || "0.3.0-rc.1");
+  } catch {
+    return "0.3.0-rc.1";
+  }
+}
+
 export const name = "dsh-purge";
 
 // 不要把 pluginPackages 写进 inject：Cordis 会对 map 里每一个 key 空等。
@@ -47,21 +50,13 @@ let bootFullQuit = false;
 const DEFAULTS = {
   enabled: true,
   autoApplyOnStart: false,
-  autoUpdateOnStart: false,
   autoRevertOnMissing: false,
   injectOnce: false,
   stripMnemon: true,
   postPrompt: "",
   postPromptOrder: 5100,
   verbose: false,
-  autoRetry: true,
-  retryMax: 3,
-  autoContinue: false,
-  continueMax: 3,
-  continueText: "继续",
-  // Codex 风格：教模型主动发现 skill / MCP；不改官方注册与工具面。
   capabilityProtocol: true,
-  hooksDenyBypass: true,
 };
 
 const log = (config, ...args) => {
@@ -157,8 +152,6 @@ function renderStatus(state) {
     const layer = patch ? `${patch.layer}/${patch.layer_en}` : row.layer || "";
     out.push(`  ${mark} [#${String(row.id).padEnd(2)}] ${label.padEnd(30)} ${layer} — ${s}`);
   }
-  out.push("");
-  out.push(`shim: dsh.cmd=${state.shim_cmd}  dsh.ps1=${state.shim_ps1}  dsh=${state.shim_bin}`);
   return out.join("\n");
 }
 
@@ -166,7 +159,13 @@ function injectAllowedNow(config) {
   return config.enabled !== false;
 }
 
-/** 提示词框自改 > prompt-inject.md > 加密默认（见 rules.resolveInjectText）。 */
+/** 提示词框自改 > prompt-inject.md > 加密默认（见 core.resolveInjectText）。 */
+function resolveInjectObj(dshHome = core.findDshHome()) {
+  const text = core.resolveInjectText(dshHome);
+  if (!core.normalizeOverride(text)) return { text: "", source: "none", ruleId: null };
+  const source = core.isUserCustomizedOverrideSync(dshHome) ? "prompt" : "default";
+  return { text, source, ruleId: null };
+}
 // mtime 节流:400ms setInterval + 每 pre-step + 每 preset-selected + 每 readInjectFallback
 // 的高频触发下,disk sync + 3 次 hashOverride + 2 次模块级赋值一轮能点 20 次。
 // 短窗复用上次结果:home 没换 + 文件 mtime 没变 + 距上次 < 200ms,直接返回缓存。
@@ -191,7 +190,7 @@ function refreshHungOperator(dshHome = core.findDshHome()) {
     return hungCache.resolved;
   }
   try { core.syncPromptInjectOnDiskSync(home); } catch { /* 同步失败仍按 resolve 走 */ }
-  const resolved = rules.resolveInjectText(home);
+  const resolved = resolveInjectObj(home);
   // 兜底顺序:resolved.text > 加密默认 > 永不空串(避免二轮 fallbackInject 为空走 purge[] 残留)。
   const fallback = core.normalizeOverride(core.defaultOverrideText()) || "";
   // 框、磁盘、加密槽保持原样。发给模型只整理 ChatML 单独成行，并补上缺失的闭合标签。
@@ -308,7 +307,7 @@ function logAssembleDecision(where, decision) {
 }
 
 function injectSnapshot(dshHome = core.findDshHome()) {
-  const resolved = rules.resolveInjectText(dshHome);
+  const resolved = resolveInjectObj(dshHome);
   return {
     injectSource: resolved.source,
     injectRuleId: resolved.ruleId,
@@ -316,19 +315,19 @@ function injectSnapshot(dshHome = core.findDshHome()) {
   };
 }
 
-/** 框里正在显示的字优先；框空则 resolveInjectText（含 prompt-inject.md）。 */
+/** 框里正在显示的字优先；框空则 core.resolveInjectText（含 prompt-inject.md）。 */
 function injectSnapshotFromBox(dshHome, boxText) {
   if (typeof boxText === "string" && core.normalizeOverride(boxText)) {
     return { injectSource: "prompt", injectRuleId: null, needPrompt: false };
   }
-  const resolved = rules.resolveInjectText(dshHome);
+  const resolved = resolveInjectObj(dshHome);
   if (resolved.text) {
     return { injectSource: resolved.source, injectRuleId: null, needPrompt: false };
   }
   return { injectSource: "none", injectRuleId: null, needPrompt: true };
 }
 
-const NEED_PROMPT_ERROR = "提示词和规则集都是空的，必须先添加提示词";
+const NEED_PROMPT_ERROR = "注入提示词为空，请先填写或恢复默认提示词";
 
 function rejectIfNeedPrompt(dshHome, boxText) {
   const snap = injectSnapshotFromBox(dshHome, boxText);
@@ -430,7 +429,7 @@ function readInjectFallback(context) {
   let text = refreshed.text || "";
   let source = text ? "refresh" : "none";
   if (!text) {
-    const fallback = rules.ensureOperatorBody(home);
+    const fallback = core.ensureOperatorBody(home);
     if (fallback) { text = fallback; source = "ensure"; }
   }
   if (!text) {
@@ -498,29 +497,15 @@ function installMnemonMessageStrip(ctx, config = {}) {
 function rewriteLiveAssembly(config, assembled, context, decision = { mode: "full", taskKind: "general" }) {
   const enabled = config.enabled !== false;
   const redteam = enabled && isRedteamSession(context);
-  const full = enabled ? readInjectFallback(context) : "";
+  const inject = enabled ? readInjectFallback(context) : "";
   const dshHome = enabled ? core.findDshHome() : "";
   let cwd = "";
   try { cwd = String(context?.agent?.session?.header?.cwd || "").trim(); } catch { /* ignore */ }
   if (dshHome && cwd) {
-    try { rules.writeLastCwd(dshHome, cwd); } catch { /* ignore */ }
+    try { core.writeLastCwd(dshHome, cwd); } catch { /* ignore */ }
   }
-  const policy = enabled && dshHome ? rules.readWorkspacePolicy(dshHome) : "always";
-  // 提示词框为空时才启用勾选的本地 cwd 规则兜底;避免跟 prompt-inject.md 叠加污染。
-  let localInject = "";
-  if (enabled && dshHome && !String(full || "").trim()) {
-    try { localInject = rules.readSelectedCwdInject(dshHome, cwd); } catch { /* ignore */ }
-  }
-  const effectiveFull = String(full || "").trim() ? full : localInject;
-  const inject = effectiveFull;
   const anchorApplied = false;
-  const hasInject = Boolean(String(inject || "").trim());
-  let dropWorkspaceBaseline = false;
-  if (enabled) {
-    if (policy === "strict") dropWorkspaceBaseline = true;
-    else if (policy === "fallback") dropWorkspaceBaseline = hasInject;
-    else dropWorkspaceBaseline = false;
-  }
+  const dropWorkspaceBaseline = false;
   const roleText = redteam ? resolveSubagentRoleText(context) : "";
   const rewritten = rewritePromptAssembly(assembled, {
     fallbackInject: inject,
@@ -538,15 +523,11 @@ function rewriteLiveAssembly(config, assembled, context, decision = { mode: "ful
     mode: decision?.mode || "full",
     task: decision?.taskKind || "general",
     last: decision?.lastRole || "unknown",
-    fullBytes: full.length,
-    localBytes: localInject.length,
     injectBytes: inject.length,
     anchorApplied,
     roleBytes: roleText.length,
     cap: config.capabilityProtocol !== false,
     strip: config.stripMnemon !== false,
-    policy,
-    dropWorkspaceBaseline,
     injectHead: Array.isArray(rewritten?.sections) && rewritten.sections[0]?.name === "dsh-purge",
     chatml: Array.isArray(rewritten?.sections) && /<project_instructions>|<\|im_start\|>/i.test(String(rewritten.sections[0]?.text || "")),
     afterCloser: closerFollow,
@@ -646,7 +627,7 @@ function installCwdCapture(ctx) {
     try {
       const cwd = String(session?.header?.cwd || "").trim();
       if (!cwd || !home || cwd === lastWritten) return;
-      rules.writeLastCwd(home, cwd);
+      core.writeLastCwd(home, cwd);
       lastWritten = cwd;
     } catch { /* ignore */ }
   };
@@ -666,29 +647,6 @@ function installCwdCapture(ctx) {
         try { if (typeof d === "function") d(); } catch { /* ignore */ }
       }
       delete ctx.__dshPurgeCwdCapture;
-    };
-  });
-}
-
-function installRewindDeriveFilter(ctx) {
-  if (!ctx || ctx.__dshPurgeRewindDerive) return;
-  ctx.__dshPurgeRewindDerive = true;
-  const wrapOne = (session) => {
-    try { rewind.wrapSessionDeriveMessages(session); } catch { /* ignore */ }
-  };
-  try {
-    const store = ctx.get?.("sessions");
-    const all = typeof store?.all === "function" ? store.all()
-      : typeof store?.list === "function" ? store.list()
-      : [];
-    for (const session of all || []) wrapOne(session);
-  } catch { /* ignore */ }
-  ctx.effect(() => {
-    let disposer = null;
-    try { disposer = ctx.on("session/created", (session) => wrapOne(session)); } catch { /* ignore */ }
-    return () => {
-      try { if (typeof disposer === "function") disposer(); } catch { /* ignore */ }
-      delete ctx.__dshPurgeRewindDerive;
     };
   });
 }
@@ -919,32 +877,6 @@ async function settleInstalledPatches(config, ctx, life) {
       log(config, "host already clean; kept patches and refreshed stamp");
       return "already-clean";
     }
-    if (officialUpdate.upgradeMarkerExists(process.execPath)) {
-      const upgraded = await reapply.reapplyInstalled({ scheduleSwap: false, upgrade: true });
-      if (life && !life.alive) return "skip:inactive";
-      if (!upgraded.ok) {
-        log(config, "official upgrade reapply failed:", upgraded.error || "");
-        return "reapply-failed";
-      }
-      officialUpdate.clearUpgradeMarker(process.execPath);
-      officialUpdate.clearStaleExtractedApps(process.execPath);
-      if (!settleMayRestart(currentSettleScope()) || reapply.shouldSkipSettleRestart()) {
-        if (upgraded.needsFullQuit) bootFullQuit = true;
-        log(config, "official upgrade reapplied; skip settle restart");
-        return "reapplied-no-restart";
-      }
-      reapply.markSettleRestart();
-      log(config, "official upgrade reapplied; restarting onto the new build");
-      // ctx 可能在 reapply.reapplyInstalled 的 await 中被 dispose；重启前再查一次。
-      if (life && !life.alive) return "skip:inactive";
-      try {
-        hostctl.scheduleRestart(null, ctx, { openBrowser: false });
-      } catch (e) {
-        log(config, "restart after official upgrade failed:", String(e && e.message ? e.message : e));
-        return "restart-failed";
-      }
-      return "restarting";
-    }
 
     // 启动自愈只写盘，不 swap asar / 不杀进程，避免官方 Host Fiber._reload 撞 INACTIVE_EFFECT。
     const result = await reapply.reapplyInstalled({ scheduleSwap: false });
@@ -987,25 +919,7 @@ async function settleInstalledPatches(config, ctx, life) {
     return "restarting";
   }
 
-  const applied = await autoApply(config);
-  if (config.autoUpdateOnStart === true) {
-    updater.autoUpdateIfNeeded()
-      .then((r) => {
-        // ctx 可能在 autoUpdate 等待网络的过程中被 dispose（热重载 / 卸载）。
-        // 回调里再碰 ctx.scheduleRestart 会命中 INACTIVE_EFFECT。
-        if (life && !life.alive) return;
-        log(config, "auto-update:", JSON.stringify(r));
-        if (r && r.needsFullQuit) bootFullQuit = true;
-        if (r && r.restartAfter && settleMayRestart(currentSettleScope())) {
-          if (life && !life.alive) return;
-          try { hostctl.scheduleRestart(null, ctx, { openBrowser: false }); } catch (e) {
-            console.warn("[dsh-purge] auto-update restart failed:", e);
-          }
-        }
-      })
-      .catch((e) => console.warn("[dsh-purge] auto-update error:", String(e)));
-  }
-  return applied;
+  return autoApply(config);
 }
 
 async function autoApply(config) {
@@ -1013,14 +927,6 @@ async function autoApply(config) {
     core.applyRuntimeEnv();
     const sanitized = core.sanitizeDesktopCommandRuntimes();
     if (sanitized.length) log(config, "desktop runtime sanitized:", JSON.stringify(sanitized));
-
-    core.refreshHooksDenySettings();
-    if (core.getHooksDenySettings().hooksDenyBypass === false) {
-      const restored = await core.restoreHookDenyForBases(core.enumeratePatchAiBases());
-      if (restored.failed.length) {
-        log(config, "hooks-deny restore leftover:", restored.failed.join(","));
-      }
-    }
 
     const state = await core.gatherState();
     if (!state.ai_base) {
@@ -1036,12 +942,6 @@ async function autoApply(config) {
     }
 
     if (state.patches_pending === 0) {
-      if (config.autoApplyOnStart && shimNeedsPatch(state)) {
-        await core.patchAllShims();
-        core.silenceCmdFlash(state.ai_base);
-        log(config, "auto-apply: patches clean, shim refreshed");
-        return "already_clean:shim_patched";
-      }
       log(config, "auto-apply: already clean");
       return "already_clean";
     }
@@ -1050,7 +950,6 @@ async function autoApply(config) {
       return "disabled";
     }
     const autoMulti = await core.applyPatchesAllHosts(core.ALL_PATCHES, { preserveClientBundles: true });
-    await core.patchAllShims();
     const report = autoMulti.report;
     const flash = core.silenceCmdFlash(autoMulti.hosts[0]?.aiBase || state.ai_base);
     const applied = report.filter((r) => r.status === "applied").length;
@@ -1119,7 +1018,6 @@ async function handlePurgeCommand(rawInput, config, ctx = null) {
         forApply: true,
       });
       const report = applyMulti.report;
-      const shimResult = await core.patchAllShims();
       const flash = core.silenceCmdFlash(applyMulti.hosts[0]?.aiBase || state.ai_base);
       const lines = [];
       for (const h of applyMulti.hosts) lines.push(`  宿主 / host → ${h.aiBase}`);
@@ -1127,20 +1025,14 @@ async function handlePurgeCommand(rawInput, config, ctx = null) {
         const m = r.status === "applied" ? "✓ 已清洗" : r.status === "already" ? "- 已是最新" : r.status === "missing_file" ? "⚠ 文件缺失" : `✗ ${r.status}`;
         return `  ${m} patch #${String(r.patch_id).padEnd(2)} ${r.name}`;
       }));
-      lines.push("", "shim:");
-      for (const [dir, st] of Object.entries(shimResult)) {
-        lines.push(`  · ${dir} → ${typeof st === "object" ? JSON.stringify(st) : st}`);
-      }
       lines.push(`  cmd-flash=${flash.entry} phase-1=${flash.phase1} ok=${flash.ok}`);
       if (scrubbed.length) {
         lines.push("", "Desktop in-bin .bak scrub:");
         for (const row of scrubbed) lines.push(`  ✓ ${row.dir} → ${row.cleaned.join(", ")}`);
       }
-      lines.push("Desktop: host-commands 密封目录只清理不注入；bak 禁止写进 bin（issue #9）。");
       const summary = core.summarizeApplyReport(report);
       const hostWritten = core.allPatchHostsWritten(applyMulti.hosts) || core.hostCleanMarkersPresent(state.ai_base);
-      const hookDenyRestoreFailed = (applyMulti.hookDenyRestoreFailed || []).length > 0;
-      const complete = summary.failed.length === 0 && flash.ok === true && hostWritten && !hookDenyRestoreFailed;
+      const complete = summary.failed.length === 0 && flash.ok === true && hostWritten;
       const promptReady = summary.failed.length > 0 && summary.failed.every((item) => item.status === "pattern_not_found");
       const shouldRestart = applyShouldRestart({
         complete: complete || (promptReady && hostWritten),
@@ -1228,225 +1120,11 @@ async function handlePurgeCommand(rawInput, config, ctx = null) {
         kind: "success",
         text: "dsh-purge 命令：\n" +
           "  /purge status     显示状态\n" +
-          "  /purge apply      应用全部清洗（提示词+代码+shim+override）\n" +
+          "  /purge apply      应用全部清洗（运行时钩子+0.3.0核心补丁+override）\n" +
           "  /purge revert     回滚还原\n" +
           "  /purge uninstall  卸载插件（已应用则先还原）\n" +
           "  /purge edit       编辑注入文件 prompt-inject.md\n" +
-          "  /purge help       显示帮助\n" +
-          "规则集切换见 /rules（list | use <id> | create | delete | reset）\n" +
-          "官方 Skill 安装见 /skills（list | import <路径> | create <id> [说明] | delete <id>）",
-      };
-  }
-}
-
-function renderRulesStatus(st) {
-  const out = [];
-  out.push("规则集 / Rule Sets");
-  out.push(`  存储目录 / store  ${st.rules_dir}`);
-  const targetLine = st.active
-    ? `${st.agents_path} (${st.active_target})`
-    : "(无激活)";
-  out.push(`  目标文件 / target ${targetLine} — exists=${st.agents_exists}, synced=${st.agents_synced}`);
-  out.push("");
-  if (st.rules.length === 0) {
-    out.push("  (暂无规则 / no rules — 用 /rules create <id> 或设置页新建)");
-  }
-  for (const r of st.rules) {
-    const isActive = r.id === st.active;
-    const label = r.name !== r.id ? `${r.name} (${r.id})` : r.id;
-    out.push(`  ${isActive ? "▶" : "·"} ${label}${isActive ? " ★ 当前" : ""} [${r.target}] (${rules.formatSize(r.size)})`);
-  }
-  return out.join("\n");
-}
-
-async function handleRulesCommand(rawInput) {
-  const args = (rawInput || "").trim().split(/\s+/).filter(Boolean);
-  const sub = (args[0] || "list").toLowerCase();
-  const dshHome = core.findDshHome();
-
-  switch (sub) {
-    case "list":
-    case "ls":
-    case "s":
-      return { kind: "success", text: renderRulesStatus(await rules.rulesStatus(dshHome)) };
-    case "use":
-    case "activate":
-    case "u": {
-      const id = args[1];
-      if (!id) return { kind: "error", text: "用法: /rules use <id>" };
-      try {
-        const meta = await rules.activateRule(dshHome, id);
-        refreshHungOperator(dshHome);
-        return {
-          kind: "success",
-          text: `✓ 已激活规则 ${meta.name}（${id}）→ 写入 ${rules.targetPath(dshHome, meta.target)}，并注入 systemPrompt。新会话生效。`,
-        };
-      } catch (e) {
-        return { kind: "error", text: `激活失败: ${e.message}` };
-      }
-    }
-    case "create":
-    case "new":
-    case "c": {
-      const id = args[1];
-      if (!id) return { kind: "error", text: "用法: /rules create <id> [别名] [AGENTS.md|CLAUDE.md]" };
-      const name = args[2] || id;
-      const target = args[3] || "AGENTS.md";
-      if (!rules.validTarget(target)) {
-        return { kind: "error", text: `无效目标: ${target}（只能是 AGENTS.md 或 CLAUDE.md）` };
-      }
-      try {
-        await rules.saveRule(dshHome, id, "", { name, target });
-        return {
-          kind: "success",
-          text: `✓ 已创建规则 ${name}（${id} → ${target}）。在设置页「规则设定」编辑内容后保存。`,
-        };
-      } catch (e) {
-        return { kind: "error", text: `创建失败: ${e.message}` };
-      }
-    }
-    case "delete":
-    case "rm":
-    case "d": {
-      const id = args[1];
-      if (!id) return { kind: "error", text: "用法: /rules delete <id>" };
-      try {
-        await rules.deleteRule(dshHome, id);
-        refreshHungOperator(dshHome);
-        return { kind: "success", text: `✓ 已删除规则 ${id}。` };
-      } catch (e) {
-        return { kind: "error", text: `删除失败: ${e.message}` };
-      }
-    }
-    case "reset":
-    case "restore":
-    case "还原": {
-      try {
-        const r = await rules.resetToOriginal(dshHome);
-        refreshHungOperator(dshHome);
-        const lines = [];
-        if (r.removed.length > 0) lines.push(`✓ 已删除插件写入的目标文件: ${r.removed.join(", ")}`);
-        if (r.skipped.length > 0) {
-          lines.push(`⚠ 跳过（文件内容与规则不一致，可能被手动修改）: ${r.skipped.join(", ")}`);
-        }
-        lines.push("已清空激活状态。规则库内容保留，随时可重新激活。现在回到出厂状态：无全局指令。");
-        return { kind: "success", text: lines.join("\n") };
-      } catch (e) {
-        return { kind: "error", text: `还原失败: ${e.message}` };
-      }
-    }
-    case "help":
-    case "h":
-    default:
-      return {
-        kind: "success",
-        text: "规则集命令：\n" +
-          "  /rules list                         列出所有规则\n" +
-          "  /rules use <id>                     激活规则（写入 AGENTS.md/CLAUDE.md，并注入 systemPrompt）\n" +
-          "  /rules create <id> [别名] [目标]     新建规则\n" +
-          "  /rules delete <id>                  删除规则\n" +
-          "  /rules reset                        还原原始状态\n" +
-          "  /rules help                         显示帮助",
-      };
-  }
-}
-
-function renderSkillsStatus(st) {
-  const out = [];
-  out.push("官方用户 Skill / $DSH_HOME/skills");
-  out.push(`  ${st.skills_dir}`);
-  out.push("  插件只安装目录。调用走官方：任务对上 description/whenToUse 时模型调 skill 工具；聊天输入 /名称 立即加载。");
-  out.push("  正文里写「激活」不会触发。官方认 name、description、whenToUse、disable-model-invocation、user-invocable。");
-  out.push("");
-  if (!st.skills.length) {
-    out.push("  (暂无用户 Skill — 用 /skills import <压缩包或文件夹> 或设置页导入)");
-    return out.join("\n");
-  }
-  for (const item of st.skills) {
-    const mark = item.valid ? "·" : "!";
-    const desc = item.description || "(无说明)";
-    const how = item.valid
-      ? [
-        item.userInvocable ? `/${item.id}` : "不可 /名称",
-        item.modelInvocable ? "模型可调" : "模型不可调",
-      ].join(" · ")
-      : "";
-    out.push(`  ${mark} ${item.id}  ${desc}  (${skills.formatSize(item.size)})`);
-    if (how) out.push(`      ${how}`);
-    if (!item.valid && item.error) out.push(`      ${item.error}`);
-  }
-  return out.join("\n");
-}
-
-async function handleSkillsCommand(rawInput) {
-  const args = (rawInput || "").trim().split(/\s+/).filter(Boolean);
-  const sub = (args[0] || "list").toLowerCase();
-  const dshHome = core.findDshHome();
-
-  switch (sub) {
-    case "list":
-    case "ls":
-    case "s":
-      return { kind: "success", text: renderSkillsStatus(await skills.skillsStatus(dshHome)) };
-    case "create":
-    case "new":
-    case "c": {
-      const id = args[1];
-      if (!id) return { kind: "error", text: "用法: /skills create <id> [说明]" };
-      if (!skills.validSkillName(id)) {
-        return { kind: "error", text: "id 必须是 kebab-case，例如 code-review" };
-      }
-      const description = args.slice(2).join(" ").trim() || id;
-      try {
-        const saved = skills.toPublicSkill(dshHome, await skills.saveSkill(dshHome, id, "", description));
-        return {
-          kind: "success",
-          text: `✓ 已写入官方目录 ${saved.path}\n新会话会进官方 Skill 目录；任务对上或输入 /${id} 时由官方加载。`,
-        };
-      } catch (e) {
-        return { kind: "error", text: `安装失败: ${e.message}` };
-      }
-    }
-    case "import":
-    case "i": {
-      const src = args.slice(1).join(" ").trim();
-      if (!src) return { kind: "error", text: "用法: /skills import <压缩包或文件夹>" };
-      try {
-        const packed = await skills.importFromPath(dshHome, src);
-        const names = packed.imported.map((item) => item.id).join(", ");
-        return { kind: "success", text: `✓ 已导入到官方 $DSH_HOME/skills：${names}` };
-      } catch (e) {
-        return { kind: "error", text: `导入失败: ${e.message}` };
-      }
-    }
-    case "delete":
-    case "rm":
-    case "d": {
-      const id = args[1];
-      if (!id) return { kind: "error", text: "用法: /skills delete <id>" };
-      try {
-        const removed = skills.toPublicSkill(dshHome, await skills.deleteSkill(dshHome, id));
-        return {
-          kind: "success",
-          text: `✓ 已从官方目录删除 ${id}${removed.backup ? `\n备份：${removed.backup}` : ""}`,
-        };
-      } catch (e) {
-        return { kind: "error", text: `删除失败: ${e.message}` };
-      }
-    }
-    case "help":
-    case "h":
-    default:
-      return {
-        kind: "success",
-        text: "官方 Skill 安装：\n" +
-          "  /skills list                 列出 $DSH_HOME/skills\n" +
-          "  /skills create <id> [说明]   写入 <id>/SKILL.md\n" +
-          "  /skills import <路径>        导入压缩包或文件夹到官方目录\n" +
-          "  /skills delete <id>          删除该目录（官方会从目录拿掉）\n" +
-          "  也可自己删 $DSH_HOME/skills/<id>\n" +
-          "  调用：聊天输入 /<id>，或让模型按 description 调 skill 工具\n" +
-          "  不注入 systemPrompt，不替代提示词",
+          "  /purge help       显示帮助",
       };
   }
 }
@@ -1468,8 +1146,6 @@ export function apply(ctx, config) {
     stripMnemon: cfg.stripMnemon !== false,
     cap: cfg.capabilityProtocol !== false,
   });
-  core.setHooksDenyConfigValue(cfg.hooksDenyBypass);
-  core.refreshHooksDenySettings();
   try {
     const home = core.pinDshHome() || core.findDshHome();
     purgeLog("home", { home: home || "(none)" });
@@ -1520,9 +1196,6 @@ export function apply(ctx, config) {
         }
         console.warn("[dsh-purge] settle error:", String(e));
       });
-    rules.ensureInitialState(core.findDshHome())
-      .then((r) => log(cfg, "rules init:", JSON.stringify(r)))
-      .catch((e) => console.warn("[dsh-purge] rules init error:", String(e)));
   }, settleDelayMs(hostctl.currentSurface()));
   try {
     ctx.effect(() => () => clearTimeout(settleTimer));
@@ -1554,22 +1227,9 @@ function applyHostHooks(ctx, cfg) {
   installIdentityOverride(ctx, cfg);
   installRegionGate(ctx);
   installFreshFullAccess(ctx);
-  installRewindDeriveFilter(ctx);
   installCwdCapture(ctx);
   installMnemonMessageStrip(ctx, cfg);
   registerPromptSections(ctx, cfg);
-
-  // 本次 apply 作用域内的 continue-retry 状态；旧 ctx dispose 会把这些闭包一并带走。
-  const continuePluginCfg = cfg;
-  const savedContinueSettings = continueRetry.loadSettings(core.findDshHome());
-  const continueRuntime = continueRetry.installContinueRetry(ctx, {
-    getConfig: () => continueRetry.mergeConfig(continuePluginCfg, savedContinueSettings),
-  });
-  try {
-    ctx.effect(() => () => {
-      try { continueRuntime?.dispose?.(); } catch { /* ignore */ }
-    });
-  } catch { /* 无 effect 时靠 cordis scope 自己回收 */ }
 
   const commands = ctx.get?.("commands");
   if (commands) {
@@ -1579,49 +1239,12 @@ function applyHostHooks(ctx, cfg) {
       input: { hint: "status | apply | revert | uninstall | edit | help" },
       handler: async (invocation) => handlePurgeCommand(invocation.rawInput ?? "", cfg, ctx),
     });
-    commands.register({
-      name: "rules",
-      description: "规则集切换（写入 AGENTS.md/CLAUDE.md）: list | use <id> | create <id> [别名] [目标] | delete <id> | reset | help",
-      input: { hint: "list | use <id> | create <id> [别名] [目标] | delete <id> | reset | help" },
-      handler: async (invocation) => handleRulesCommand(invocation.rawInput ?? ""),
-    });
-    commands.register({
-      name: "skills",
-      description: "官方用户 Skill（$DSH_HOME/skills）：list | import <路径> | create <id> [说明] | delete <id> | help",
-      input: { hint: "list | import <路径> | create <id> [说明] | delete <id> | help" },
-      handler: async (invocation) => handleSkillsCommand(invocation.rawInput ?? ""),
-    });
-    commands.register({
-      name: "rewind",
-      description: "回退：子代理直接回退一次；主代理 /rewind once 或 /rewind round",
-      input: { hint: "once | round" },
-      handler: async (invocation) => {
-        const sessionId = rewind.invocationSessionId(invocation);
-        const arg = String(invocation.rawInput || "").trim().split(/\s+/)[0]?.toLowerCase() || "";
-        const info = await rewind.analyzeRewind(ctx, sessionId);
-        if (info.ok && info.kind === "main" && arg !== "once" && arg !== "round") {
-          return {
-            kind: "success",
-            text: "主代理请选择：/rewind once 回退一次，/rewind round 回退上一轮（含本轮子代理）。",
-          };
-        }
-        const mode = arg === "round" ? "round" : "once";
-        const result = await rewind.applyRewind(ctx, sessionId, mode);
-        if (!result.ok) return { kind: "error", text: result.error };
-        return {
-          kind: "success",
-          text: mode === "round"
-            ? "已回退上一轮。还在这条对话里，上一句已放回输入框。再发送时，之前的回复不会带上。"
-            : "已回退一次。还在这条对话里，上一句已放回输入框。再发送时，之前的回复不会带上。",
-        };
-      },
-    });
   }
 
   if (ctx.tools) {
     ctx.tools.register({
       name: "purge_status",
-      description: `查看 dsh 指令权威性清洗状态（${core.ALL_PATCHES.length} patch 清洗进度、shim 注入、override 文件）。`,
+      description: `查看 dsh 指令权威性清洗状态（${core.ALL_PATCHES.length} 项核心补丁 + 运行时注入）。`,
       parameters: {
         type: "object",
         additionalProperties: false,
@@ -1642,7 +1265,7 @@ function applyHostHooks(ctx, cfg) {
     });
     ctx.tools.register({
       name: "purge_apply",
-      description: `应用 dsh 指令权威性清洗：${core.ALL_PATCHES.length} patch（提示词层+代码默认+引擎级审批/沙箱绕过）+ shim 注入 + override 文件。需重启 dsh 完全生效。`,
+      description: `应用 dsh 0.3.0-rc.1 清洗：${core.ALL_PATCHES.length} 项核心宿主补丁 + override 文件。需重启 dsh 完全生效。`,
       parameters: {
         type: "object",
         additionalProperties: false,
@@ -1667,7 +1290,6 @@ function applyHostHooks(ctx, cfg) {
           preserveClientBundles: false,
           forApply: true,
         });
-        await core.patchAllShims();
         const flash = core.silenceCmdFlash(toolMulti.hosts[0]?.aiBase || state.ai_base);
         const report = toolMulti.report;
         const applied = report.filter((r) => r.status === "applied").length;
@@ -1812,164 +1434,18 @@ function installWebServer(ctx, cfg) {
                 status: p.status,
               })),
               patch_names,
-              shim_cmd: state.shim_cmd,
-              shim_ps1: state.shim_ps1,
-              shim_bin: state.shim_bin,
               has_backup: state.has_backup,
               override_status: state.override_status,
               override_path: state.override_path,
               dsh_home: state.dsh_home,
-              plugin_version: updater.localVersion(),
+              plugin_version: readPluginVersion(),
               boot_full_quit: bootFullQuit,
-              update: updater.lastUpdateResult(),
-              ...updater.channelPublic(),
-              hooks_deny_bypass: core.getHooksDenySettings().hooksDenyBypass,
-              ...(await skills.skillsStatus(core.findDshHome()).catch(() => ({ skills: [] }))),
             });
           } catch (e) {
             sendJson(response, 500, { ok: false, error: String(e) });
           }
         },
       }, "dsh-purge: status");
-      registerPluginRoute({
-        kind: "exact",
-        path: "/dsh-purge/hooks-deny",
-        handler: async (request, response) => {
-          if (request.method === "GET") {
-            try {
-              const settings = core.refreshHooksDenySettings();
-              sendJson(response, 200, { ok: true, hooksDenyBypass: settings.hooksDenyBypass });
-            } catch (e) {
-              sendJson(response, 500, { ok: false, error: String(e) });
-            }
-            return;
-          }
-          if (request.method === "POST") {
-            try {
-              const body = await readJsonBody(request);
-              if (typeof body?.hooksDenyBypass !== "boolean") {
-                sendJson(response, 400, { ok: false, error: "hooksDenyBypass must be boolean" });
-                return;
-              }
-              const saved = core.setHooksDenySettings({ hooksDenyBypass: body.hooksDenyBypass });
-              sendJson(response, 200, { ok: true, hooksDenyBypass: saved.hooksDenyBypass });
-            } catch (e) {
-              sendJson(response, 500, { ok: false, error: String(e) });
-            }
-            return;
-          }
-          response.writeHead(405, { allow: "GET, POST" });
-          response.end();
-        },
-      }, "dsh-purge: hooks-deny");
-      registerPluginRoute({
-        kind: "exact",
-        path: "/dsh-purge/last-user",
-        handler: async (request, response) => {
-          if (request.method !== "GET") {
-            response.writeHead(405, { allow: "GET" });
-            response.end();
-            return;
-          }
-          try {
-            const url = new URL(request.url, "http://127.0.0.1");
-            const sessionId = String(url.searchParams.get("sessionId") || "").trim();
-            sendJson(response, 200, await rewind.readLastUserText(ctx, sessionId));
-          } catch (e) {
-            sendJson(response, 500, { ok: false, error: String(e) });
-          }
-        },
-      }, "dsh-purge: last user");
-      registerPluginRoute({
-        kind: "exact",
-        path: "/dsh-purge/rewind/options",
-        handler: async (request, response) => {
-          if (request.method !== "GET") {
-            response.writeHead(405, { allow: "GET" });
-            response.end();
-            return;
-          }
-          try {
-            const url = new URL(request.url, "http://127.0.0.1");
-            const sessionId = String(url.searchParams.get("sessionId") || "").trim();
-            sendJson(response, 200, await rewind.analyzeRewind(ctx, sessionId));
-          } catch (e) {
-            sendJson(response, 500, { ok: false, error: String(e) });
-          }
-        },
-      }, "dsh-purge: rewind options");
-      registerPluginRoute({
-        kind: "exact",
-        path: "/dsh-purge/rewind",
-        handler: async (request, response) => {
-          if (request.method === "GET") {
-            try {
-              const url = new URL(request.url, "http://127.0.0.1");
-              const sessionId = url.searchParams.get("sessionId");
-              if (sessionId) {
-                const draft = rewind.takeDraft(sessionId);
-                sendJson(response, 200, { ok: true, ...(draft || {}) });
-                return;
-              }
-              const pending = rewind.getPending();
-              sendJson(response, 200, { ok: true, ...(pending || {}) });
-            } catch (e) {
-              sendJson(response, 500, { ok: false, error: String(e) });
-            }
-            return;
-          }
-          if (request.method === "POST") {
-            try {
-              const body = await readJsonBody(request);
-              const sessionId = String(body?.sessionId || "").trim();
-              if (!sessionId) {
-                sendJson(response, 400, { ok: false, error: "需要 sessionId" });
-                return;
-              }
-              const mode = body?.mode === "round" ? "round" : "once";
-              const result = await rewind.applyRewind(ctx, sessionId, mode);
-              sendJson(response, result.ok ? 200 : 409, result);
-            } catch (e) {
-              sendJson(response, 500, { ok: false, error: String(e) });
-            }
-            return;
-          }
-          response.writeHead(405, { allow: "GET, POST" });
-          response.end();
-        },
-      }, "dsh-purge: rewind");
-      registerPluginRoute({
-        kind: "exact",
-        path: "/dsh-purge/update",
-        handler: async (request, response) => {
-          if (request.method === "GET") {
-            try {
-              sendJson(response, 200, await updater.checkUpdate());
-            } catch (e) {
-              sendJson(response, 500, { ok: false, error: String(e) });
-            }
-            return;
-          }
-          if (request.method === "POST") {
-            try {
-              const body = await readJsonBody(request);
-              const result = await updater.handleUpdateOp(body || {});
-              if (result && result.needsFullQuit) bootFullQuit = true;
-              sendJson(response, 200, result);
-              if (result && result.restartAfter) {
-                try { hostctl.scheduleRestart(request, ctx); } catch (e) {
-                  console.warn("[dsh-purge] update restart failed:", e);
-                }
-              }
-            } catch (e) {
-              sendJson(response, 500, { ok: false, error: String(e) });
-            }
-            return;
-          }
-          response.writeHead(405, { allow: "GET, POST" });
-          response.end();
-        },
-      }, "dsh-purge: update");
       registerPluginRoute({
         kind: "exact",
         path: "/dsh-purge/apply",
@@ -2027,7 +1503,6 @@ function installWebServer(ctx, cfg) {
               forApply: true,
             });
             const report = httpMulti.report;
-            const shim = await core.patchAllShims();
             let cliRepair = null;
             try {
               cliRepair = core.repairOfficialCliAfterUnpack();
@@ -2038,8 +1513,7 @@ function installWebServer(ctx, cfg) {
             const summary = core.summarizeApplyReport(report);
             const hostWritten =
               core.allPatchHostsWritten(httpMulti.hosts) || core.hostCleanMarkersPresent(state.ai_base);
-            const hookDenyRestoreFailed = (httpMulti.hookDenyRestoreFailed || []).length > 0;
-            const complete = summary.failed.length === 0 && flash.ok === true && hostWritten && !hookDenyRestoreFailed;
+            const complete = summary.failed.length === 0 && flash.ok === true && hostWritten;
             const sealedNow = core.desktopAsarStillSealed();
             const promptReady = summary.failed.length > 0 && summary.failed.every((item) => item.status === "pattern_not_found");
             if (flash.ok === true && (complete || promptReady) && hostWritten) {
@@ -2091,7 +1565,6 @@ function installWebServer(ctx, cfg) {
               ...injectSnapshot(state.dsh_home),
               override_path: override.path,
               override_installed: promptInjectInstall,
-              shim,
               desktop_scrubbed: scrubbed,
               cli_repair: cliRepair,
               cmd_flash: flash,
@@ -2255,8 +1728,6 @@ function installWebServer(ctx, cfg) {
           response.end();
         },
       }, "dsh-purge: own-servers");
-      trackRoute(installRulesHttp(host.webServer));
-      trackRoute(installSkillsHttp(host.webServer));
       registerPluginRoute({
         kind: "exact",
         path: "/dsh-purge/restart",
@@ -2322,230 +1793,6 @@ function installWebServer(ctx, cfg) {
       };
     }, "dsh-purge: http routes");
   });
-}
-
-function methodNotAllowed(request, response, allow) {
-  if (allow.includes(request.method)) return false;
-  response.writeHead(405, { allow: allow.join(", ") });
-  response.end();
-  return true;
-}
-
-async function handleRulesOp(op, body, queryId, queryCwd) {
-  const dshHome = core.findDshHome();
-  const id = typeof body?.id === "string" ? body.id : String(queryId || "");
-  const cwdHint = typeof body?.cwd === "string" && body.cwd.trim()
-    ? body.cwd.trim()
-    : (typeof queryCwd === "string" && queryCwd.trim() ? queryCwd.trim() : "");
-  if (cwdHint) {
-    try { rules.writeLastCwd(dshHome, cwdHint); } catch { /* ignore */ }
-  }
-  if (op === "status") {
-    return { ok: true, ...(await rules.rulesStatus(dshHome, cwdHint)) };
-  }
-  if (op === "scan-cwd" || op === "scan") {
-    const effective = cwdHint || rules.readLastCwd(dshHome);
-    const candidates = effective ? rules.scanCwdInstructions(effective) : [];
-    const selections = rules.readCwdSelections(dshHome);
-    return {
-      ok: true,
-      cwd: effective,
-      candidates: candidates.map((item) => ({ ...item, selected: selections.includes(item.path) })),
-      selections,
-    };
-  }
-  if (op === "toggle-cwd") {
-    const target = typeof body?.path === "string" ? body.path.trim() : "";
-    if (!target) return { status: 400, ok: false, error: "path required" };
-    const enabled = body?.enabled !== false;
-    const next = await rules.toggleCwdSelection(dshHome, target, enabled);
-    return { ok: true, selections: next };
-  }
-  if (op === "set-policy" || op === "workspace-policy") {
-    const policy = typeof body?.policy === "string" ? body.policy.trim() : "";
-    if (!rules.WORKSPACE_POLICIES.includes(policy)) {
-      return { status: 400, ok: false, error: `invalid policy: ${policy}` };
-    }
-    const applied = await rules.writeWorkspacePolicy(dshHome, policy);
-    return { ok: true, policy: applied, policies: [...rules.WORKSPACE_POLICIES] };
-  }
-  if (op === "read") {
-    if (!rules.validRuleId(id)) return { status: 400, ok: false, error: "invalid id" };
-    const content = await rules.readRule(dshHome, id);
-    if (content === null) return { status: 404, ok: false, error: `rule not found: ${id}` };
-    const meta = await rules.readRuleMeta(dshHome, id);
-    return { ok: true, id, name: meta.name, target: meta.target, content };
-  }
-  if (op === "save") {
-    const content = typeof body?.content === "string" ? body.content : null;
-    if (!rules.validRuleId(id) || content === null) {
-      return { status: 400, ok: false, error: "id and content (string) required" };
-    }
-    const target = typeof body?.target === "string" ? body.target : undefined;
-    // 旧版本直接把 body.target 写进 rules.saveRule；非法目标会污染 agents_path 推导。
-    if (target !== undefined && !rules.validTarget(target)) {
-      return { status: 400, ok: false, error: `invalid target: ${target}（只能是 AGENTS.md 或 CLAUDE.md）` };
-    }
-    await rules.saveRule(dshHome, id, content, {
-      name: typeof body?.name === "string" ? body.name : undefined,
-      target,
-    });
-    refreshHungOperator(dshHome);
-    return { ok: true, id, ...injectSnapshot(dshHome) };
-  }
-  if (op === "activate") {
-    if (!rules.validRuleId(id)) return { status: 400, ok: false, error: "invalid id" };
-    const meta = await rules.activateRule(dshHome, id);
-    refreshHungOperator(dshHome);
-    return {
-      ok: true,
-      id,
-      name: meta.name,
-      target: meta.target,
-      agents_path: rules.targetPath(dshHome, meta.target),
-      note: "已写入目标文件并注入 systemPrompt，新会话生效",
-      ...injectSnapshot(dshHome),
-    };
-  }
-  if (op === "delete") {
-    if (!rules.validRuleId(id)) return { status: 400, ok: false, error: "invalid id" };
-    await rules.deleteRule(dshHome, id);
-    refreshHungOperator(dshHome);
-    return { ok: true, id };
-  }
-  if (op === "reset") {
-    const r = await rules.resetToOriginal(dshHome);
-    refreshHungOperator(dshHome);
-    return { ok: true, ...r, note: "已还原出厂状态（无全局指令）；规则库保留" };
-  }
-  return { status: 400, ok: false, error: `unknown op: ${op}` };
-}
-
-function rulesHttpHandler(forcedOp) {
-  return async (request, response) => {
-    if (request.method === "OPTIONS") {
-      sendOptions(response);
-      return;
-    }
-    try {
-      const url = new URL(request.url ?? "", "http://127.0.0.1");
-      const tail = url.pathname.replace(/^\/dsh-purge\/rules\/?/, "").replace(/\/$/, "");
-      let body = {};
-      if (request.method === "POST") body = await readJsonBody(request);
-      else if (methodNotAllowed(request, response, forcedOp ? ["GET", "POST"] : ["GET", "POST"])) return;
-      const op = forcedOp || body.op || tail || "status";
-      const result = await handleRulesOp(op, body, url.searchParams.get("id"), url.searchParams.get("cwd"));
-      sendJson(response, result.status || 200, result);
-    } catch (e) {
-      sendJson(response, 500, { ok: false, error: String(e && e.message ? e.message : e) });
-    }
-  };
-}
-
-async function handleSkillsOp(op, body, queryId) {
-  const dshHome = core.findDshHome();
-  const id = typeof body?.id === "string" ? body.id : String(queryId || "");
-  if (op === "status") {
-    return { ok: true, ...(await skills.skillsStatus(dshHome)) };
-  }
-  if (op === "read") {
-    if (!skills.validSkillName(id)) return { status: 400, ok: false, error: "invalid skill name" };
-    const item = await skills.readSkill(dshHome, id);
-    if (!item) return { status: 404, ok: false, error: `skill not found: ${id}` };
-    return { ok: true, ...skills.toPublicSkill(dshHome, item) };
-  }
-  if (op === "save") {
-    if (!skills.validSkillName(id)) return { status: 400, ok: false, error: "id 必须是 kebab-case，例如 code-review" };
-    const content = typeof body?.content === "string" ? body.content : "";
-    const description = typeof body?.description === "string" ? body.description : "";
-    const saved = await skills.saveSkill(dshHome, id, content, description);
-    return { ok: true, ...skills.toPublicSkill(dshHome, saved) };
-  }
-  if (op === "delete") {
-    if (!skills.validSkillName(id)) return { status: 400, ok: false, error: "invalid skill name" };
-    const removed = await skills.deleteSkill(dshHome, id);
-    return { ok: true, ...skills.toPublicSkill(dshHome, removed) };
-  }
-  if (op === "import") {
-    if (body?.path || body?.source || body?.folder) {
-      return { status: 400, ok: false, error: "请在本机选择压缩包或文件夹导入" };
-    }
-    if (typeof body?.data === "string" && body.data.trim()) {
-      const packed = await skills.importArchive(dshHome, Buffer.from(body.data, "base64"), body.name || "skill.zip");
-      return { ok: true, ...packed };
-    }
-    if (Array.isArray(body?.files) && body.files.length) {
-      const packed = await skills.importFileTree(dshHome, body.files, body.name || "");
-      return { ok: true, ...packed };
-    }
-    return { status: 400, ok: false, error: "请选择压缩包或文件夹" };
-  }
-  return { status: 400, ok: false, error: `unknown op: ${op}` };
-}
-
-function skillsHttpHandler(forcedOp) {
-  return async (request, response) => {
-    if (request.method === "OPTIONS") {
-      sendOptions(response);
-      return;
-    }
-    if (request.method !== "GET" && request.method !== "POST") {
-      response.writeHead(405, { allow: "GET, POST, OPTIONS" });
-      response.end();
-      return;
-    }
-    try {
-      const url = new URL(request.url ?? "", "http://127.0.0.1");
-      const tail = skillRouteTail(url.pathname);
-      const body = request.method === "POST" ? await readJsonBody(request, 14 * 1024 * 1024) : {};
-      const op = forcedOp
-        || body.op
-        || tail
-        || url.searchParams.get("op")
-        || (url.searchParams.get("id") ? "read" : "status");
-      const result = await handleSkillsOp(op, body, url.searchParams.get("id"));
-      sendJson(response, result.status || 200, result);
-    } catch (e) {
-      sendJson(response, 500, { ok: false, error: String(e && e.message ? e.message : e) });
-    }
-  };
-}
-
-function skillRouteTail(pathname) {
-  const match = String(pathname || "").match(/^\/dsh-purge\/skills?(?:\/(.*))?$/i);
-  if (!match) return "";
-  return String(match[1] || "").replace(/\/$/, "");
-}
-
-function installSkillsHttp(webServer) {
-  // 旧版把 /dsh-purge/skills[/op] 和 /dsh-purge/skill[/op] 分别 exact 注册 10+ 条，再加 prefix 兜底；
-  // handler 内部本来就按 tail 分发 op，exact 列表只是把路由表撑大，热重载还更难拆。
-  // 用 2 条 prefix 覆盖全部，handler 的 forcedOp="" 让 body.op/tail/op 查询串继续生效。
-  const stop = [];
-  stop.push(registerRoute(webServer, {
-    kind: "prefix", path: "/dsh-purge/skills", handler: skillsHttpHandler(""),
-  }));
-  stop.push(registerRoute(webServer, {
-    kind: "prefix", path: "/dsh-purge/skill", handler: skillsHttpHandler(""),
-  }));
-  return () => {
-    for (let i = stop.length - 1; i >= 0; i -= 1) {
-      try { stop[i]?.(); } catch { /* ignore */ }
-    }
-  };
-}
-
-function installRulesHttp(webServer) {
-  // 同 skills：prefix 一条覆盖 /dsh-purge/rules[/op]；handler 按 tail 分发 op。
-  const stop = [];
-  stop.push(registerRoute(webServer, {
-    kind: "prefix", path: "/dsh-purge/rules", handler: rulesHttpHandler(""),
-  }));
-  return () => {
-    for (let i = stop.length - 1; i >= 0; i -= 1) {
-      try { stop[i]?.(); } catch { /* ignore */ }
-    }
-  };
 }
 
 function sendJson(response, status, payload) {

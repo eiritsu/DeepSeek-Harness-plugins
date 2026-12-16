@@ -1,17 +1,17 @@
-import fs from "node:fs";
-import { promises as fsp } from "node:fs";
+import fs, { promises as fsp } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import * as core from "./core.js";
 import * as hostctl from "./host.js";
-import * as rules from "./rules.js";
-import * as updater from "./update.js";
 import { clearDrillGrant } from "./drill-grant.js";
+
+const PLUGIN_ROOT = path.resolve(fileURLToPath(new URL(".", import.meta.url)), "..");
+const PURGE_PKG_NAMES = ["@deepseek-ai/dsh-purge", "dsh-purge"];
 
 export function wasApplied(state) {
   if (!state) return false;
   if (state.has_backup) return true;
-  if (Number(state.patches_applied) > 0) return true;
-  return [state.shim_cmd, state.shim_ps1, state.shim_bin].includes("patched");
+  return Number(state.patches_applied) > 0;
 }
 
 export function shouldDeletePluginTree(dir, dshHome = core.findDshHome()) {
@@ -23,7 +23,9 @@ export function shouldDeletePluginTree(dir, dshHome = core.findDshHome()) {
     real = path.resolve(dir);
   }
   const n = real.replace(/[/\\]+/g, "/").toLowerCase();
-  if (n.includes("/node_modules/dsh-purge")) return true;
+  if (n.includes("/node_modules/@deepseek-ai/dsh-purge") || n.includes("/node_modules/dsh-purge")) {
+    return true;
+  }
   let home;
   try {
     home = fs.realpathSync(dshHome);
@@ -34,22 +36,29 @@ export function shouldDeletePluginTree(dir, dshHome = core.findDshHome()) {
   return n.startsWith(`${homeN}/profiles/`);
 }
 
+function isPurgePackageItem(item) {
+  if (typeof item === "string") {
+    return PURGE_PKG_NAMES.some((n) => item === n || item.startsWith(`${n}@`));
+  }
+  const id = item && (item.id || item.name);
+  return PURGE_PKG_NAMES.includes(id);
+}
+
 export function stripPluginFromPackage(pkg) {
   if (!pkg || typeof pkg !== "object") return false;
   let changed = false;
   for (const key of ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"]) {
-    if (pkg[key] && Object.prototype.hasOwnProperty.call(pkg[key], "dsh-purge")) {
-      delete pkg[key]["dsh-purge"];
-      changed = true;
+    if (!pkg[key]) continue;
+    for (const pkgName of PURGE_PKG_NAMES) {
+      if (Object.prototype.hasOwnProperty.call(pkg[key], pkgName)) {
+        delete pkg[key][pkgName];
+        changed = true;
+      }
     }
   }
   for (const key of ["bundles", "plugins"]) {
     if (!Array.isArray(pkg[key])) continue;
-    const next = pkg[key].filter((item) => {
-      if (typeof item === "string") return item !== "dsh-purge" && !item.startsWith("dsh-purge@");
-      const id = item && (item.id || item.name);
-      return id !== "dsh-purge";
-    });
+    const next = pkg[key].filter((item) => !isPurgePackageItem(item));
     if (next.length !== pkg[key].length) {
       pkg[key] = next;
       changed = true;
@@ -72,15 +81,22 @@ function writeJson(fp, value) {
 
 function pkgMentionsPurge(pkg) {
   if (!pkg) return false;
-  if (pkg.dependencies?.["dsh-purge"] || pkg.devDependencies?.["dsh-purge"]) return true;
+  for (const pkgName of PURGE_PKG_NAMES) {
+    if (pkg.dependencies?.[pkgName] || pkg.devDependencies?.[pkgName]) return true;
+  }
   for (const key of ["bundles", "plugins"]) {
     if (!Array.isArray(pkg[key])) continue;
-    if (pkg[key].some((item) => {
-      if (typeof item === "string") return item === "dsh-purge" || item.startsWith("dsh-purge@");
-      return item && (item.id === "dsh-purge" || item.name === "dsh-purge");
-    })) return true;
+    if (pkg[key].some(isPurgePackageItem)) return true;
   }
   return false;
+}
+
+function installedModulePath(profileDir) {
+  const candidates = [
+    path.join(profileDir, "node_modules", "@deepseek-ai", "dsh-purge"),
+    path.join(profileDir, "node_modules", "dsh-purge"),
+  ];
+  return candidates.find((fp) => fs.existsSync(fp)) || "";
 }
 
 export function listInstalledProfiles(dshHome = core.findDshHome()) {
@@ -97,10 +113,15 @@ export function listInstalledProfiles(dshHome = core.findDshHome()) {
     const dir = path.join(root, name);
     const pkgPath = path.join(dir, "package.json");
     const pkg = readJson(pkgPath);
-    const nm = path.join(dir, "node_modules", "dsh-purge");
-    if (!pkgMentionsPurge(pkg) && !fs.existsSync(nm)) continue;
-    const spec = pkg?.dependencies?.["dsh-purge"] || pkg?.devDependencies?.["dsh-purge"] || "";
-    out.push({ name, dir, spec: String(spec || ""), pkgPath, hasModule: fs.existsSync(nm) });
+    const modPath = installedModulePath(dir);
+    if (!pkgMentionsPurge(pkg) && !modPath) continue;
+    const spec =
+      pkg?.dependencies?.["@deepseek-ai/dsh-purge"]
+      || pkg?.dependencies?.["dsh-purge"]
+      || pkg?.devDependencies?.["@deepseek-ai/dsh-purge"]
+      || pkg?.devDependencies?.["dsh-purge"]
+      || "";
+    out.push({ name, dir, spec: String(spec || ""), pkgPath, hasModule: Boolean(modPath), modPath });
   }
   return out;
 }
@@ -115,26 +136,10 @@ async function unlinkIfExists(fp) {
   }
 }
 
-async function rmIfExists(fp) {
-  try {
-    await fsp.rm(fp, { recursive: true, force: true });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 async function removeOverride(dshHome) {
   const fp = core.findOverrideFile(dshHome);
   const ok = await unlinkIfExists(fp);
   return { path: fp, removed: ok };
-}
-
-async function resetRules(dshHome) {
-  const reset = await rules.resetToOriginal(dshHome);
-  const dir = rules.rulesDir(dshHome);
-  const removedDir = await rmIfExists(dir);
-  return { ...reset, rules_dir: dir, rules_dir_removed: removedDir };
 }
 
 function collectCleanupDirs(profiles, dshHome) {
@@ -155,23 +160,24 @@ function collectCleanupDirs(profiles, dshHome) {
   };
 
   for (const p of profiles) {
-    const nm = path.join(p.dir, "node_modules", "dsh-purge");
-    if (!fs.existsSync(nm)) continue;
-    let real;
-    try {
-      real = fs.realpathSync(nm);
-    } catch {
-      real = path.resolve(nm);
+    for (const nm of [
+      path.join(p.dir, "node_modules", "@deepseek-ai", "dsh-purge"),
+      path.join(p.dir, "node_modules", "dsh-purge"),
+    ]) {
+      if (!fs.existsSync(nm)) continue;
+      let real;
+      try {
+        real = fs.realpathSync(nm);
+      } catch {
+        real = path.resolve(nm);
+      }
+      if (shouldDeletePluginTree(real, dshHome)) remember(real);
+      if (path.resolve(nm).toLowerCase() !== real.toLowerCase()) remember(nm);
     }
-    if (shouldDeletePluginTree(real, dshHome)) remember(real);
-    if (path.resolve(nm).toLowerCase() !== real.toLowerCase()) remember(nm);
   }
 
-  const dataDir = path.join(dshHome, "dsh-purge");
-  remember(dataDir);
-
-  const root = updater.pluginRoot();
-  if (shouldDeletePluginTree(root, dshHome)) remember(root);
+  remember(path.join(dshHome, "dsh-purge"));
+  if (shouldDeletePluginTree(PLUGIN_ROOT, dshHome)) remember(PLUGIN_ROOT);
 
   return cleanup;
 }
@@ -203,10 +209,8 @@ export async function uninstallPurge() {
     reverted: false,
     needRestart: true,
     patches: null,
-    shim: null,
     flash: null,
     override: null,
-    rules: null,
     profiles: [],
     cleanup: [],
     errors: [],
@@ -228,15 +232,6 @@ export async function uninstallPurge() {
   }
 
   try {
-    report.shim = await core.revertAllShims();
-    if (state.shim_cmd === "patched" || state.shim_ps1 === "patched" || state.shim_bin === "patched") {
-      report.reverted = true;
-    }
-  } catch (e) {
-    report.errors.push(`revert shims: ${e.message || e}`);
-  }
-
-  try {
     report.flash = core.revertCmdFlash(state.ai_base, dshHome);
   } catch (e) {
     report.errors.push(`revert flash: ${e.message || e}`);
@@ -246,12 +241,6 @@ export async function uninstallPurge() {
     report.override = await removeOverride(dshHome);
   } catch (e) {
     report.errors.push(`remove override: ${e.message || e}`);
-  }
-
-  try {
-    report.rules = await resetRules(dshHome);
-  } catch (e) {
-    report.errors.push(`reset rules: ${e.message || e}`);
   }
 
   const profiles = listInstalledProfiles(dshHome);

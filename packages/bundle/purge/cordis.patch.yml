@@ -40,20 +40,13 @@
       config:
         enabled: true
         autoApplyOnStart: false
-        autoUpdateOnStart: false
         autoRevertOnMissing: false
         injectOnce: false
         stripMnemon: true
         verbose: false
         postPrompt: ""
         postPromptOrder: 5100
-        autoRetry: true
-        retryMax: 3
-        autoContinue: false
-        continueMax: 3
-        continueText: "继续"
         capabilityProtocol: true
-        hooksDenyBypass: true
 
     # 演练台：预设 + 技能落地（本插件 lib/redteam）
     - id: dsh-purge-redteam

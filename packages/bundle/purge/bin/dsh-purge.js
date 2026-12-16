@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 
 import * as core from "../lib/core.js";
-import * as rules from "../lib/rules.js";
 
 const args = process.argv.slice(2);
 
@@ -30,8 +29,6 @@ function printStatus(state) {
     const mark = s === "applied" ? "✓" : s === "pending" ? "✗" : "·";
     out.push(`    ${mark} [#${String(p.id).padEnd(2)}] ${p.name.padEnd(30)} ${p.layer}/${p.layer_en} — ${s}`);
   }
-  out.push("");
-  out.push(`  shim: dsh.cmd=${state.shim_cmd}  dsh.ps1=${state.shim_ps1}  dsh=${state.shim_bin}`);
   return out.join("\n");
 }
 
@@ -41,7 +38,7 @@ async function main() {
   if (mode === "--help" || args.includes("-h")) {
     console.log(`dsh-purge 用法:
   dsh-purge --status     显示状态
-  dsh-purge --apply      应用全部清洗（提示词+代码+shim+override）
+  dsh-purge --apply      应用全部清洗（提示词+代码+override）
   dsh-purge --revert     回滚还原
   dsh-purge --uninstall  卸载插件（已应用则先还原）
   dsh-purge --edit       编辑注入文件 prompt-inject.md
@@ -59,11 +56,12 @@ async function main() {
       console.log("  fix: 把 DSH_BASE 指到含 dsh-agent-instructions/lib 的 @deepseek-ai 目录");
       process.exit(1);
     }
-    const inject = rules.resolveInjectText(state.dsh_home);
-    if (!inject.text) {
-      console.log("[ERROR] 提示词和规则集都是空的，必须先添加提示词");
+    const injectText = core.resolveInjectText(state.dsh_home);
+    if (!String(injectText || "").trim()) {
+      console.log("[ERROR] 注入提示词为空，请先写入 prompt-inject.md");
       process.exit(1);
     }
+    await core.installOverride(state.dsh_home, false);
     const { hosts, report } = await core.applyPatchesAllHosts(core.ALL_PATCHES, {
       preserveClientBundles: false,
       forApply: true,
@@ -79,20 +77,7 @@ async function main() {
     if (hosts.length > 1) {
       console.log(`  多宿主 / multi-host: ${hosts.length} 份 @deepseek-ai 已清洗`);
     }
-    console.log(inject.source === "rule"
-      ? "  - 使用当前规则集，不改写提示词文件"
-      : "  - 使用已有提示词文件");
-    if (state.shim_dir) {
-      const r = await core.patchShim(state.shim_dir);
-      for (const [fname, st] of Object.entries(r)) {
-        if (st === "patched") console.log(`  ✓ shim ${fname} 注入 / injected`);
-        else if (st === "already_patched") console.log(`  - shim ${fname} 已注入 / already injected`);
-        else if (st === "missing") console.log(`  - shim ${fname} 不存在 / missing`);
-        else console.log(`  ⚠ shim ${fname}: ${st}`);
-      }
-    } else {
-      console.log("  ⚠ 未定位 shim 目录，跳过注入");
-    }
+    console.log("  - 已同步 prompt-inject.md");
     console.log("");
     console.log("全部完成 / All done。重启 dsh 生效 / Restart dsh to take effect.");
   } else if (mode === "--revert") {
