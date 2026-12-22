@@ -27,14 +27,14 @@ describe('@deepseek-ai/dsh-purge bundle verification', () => {
     expect(redteamEntry!.name).toBe('@deepseek-ai/dsh-purge/redteam')
   })
 
-  it('has package.json aligned to 0.3.0-rc.1 and repository standards', () => {
+  it('has package.json aligned to 0.3.0-rc.4 and repository standards', () => {
     const pkgPath = join(root, 'package.json')
     expect(existsSync(pkgPath)).toBe(true)
     const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'))
 
     expect(pkg.name).toBe('@deepseek-ai/dsh-purge')
-    expect(pkg.version).toBe('0.3.0-rc.1')
-    expect(pkg.dshTarget).toBe('0.3.0-rc.1')
+    expect(pkg.version).toBe('0.3.0-rc.4')
+    expect(pkg.dshTarget).toBe('0.3.0-rc.4')
     expect(pkg.dsh?.bundle?.patch).toBe('./cordis.patch.yml')
     expect(pkg.dsh?.client?.inject).toContain('@deepseek-ai/dsh-client-ui-primitives')
     expect(pkg.exports['.']?.default).toBe('./lib/index.js')
@@ -141,7 +141,7 @@ describe('@deepseek-ai/dsh-purge bundle verification', () => {
     expect(existsSync(join(root, 'skills', 'redteam', 'recon-pipeline.md'))).toBe(true)
   })
 
-  it('sanitizes 0.3.0-rc.1 runtime sections and contexts without removed legacy modules', async () => {
+  it('sanitizes 0.3.0-rc.4 runtime sections and contexts without removed legacy modules', async () => {
     const identity = await import(join(root, 'lib', 'identity.js'))
     const patchesMod = await import(join(root, 'lib', 'patches.js'))
     expect(patchesMod.ALL_PATCHES.length).toBe(15)

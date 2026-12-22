@@ -144,7 +144,7 @@ const __dshPurgeFactory = (require) => {
 			"theme.aria": "外观",
 			"theme.white": "白",
 			"theme.ink": "墨",
-			"purge.title": "清洗 · 0.3.0-rc.1",
+			"purge.title": "清洗 · 0.3.0-rc.4",
 			"override.title": "提示词",
 			"own.title": "自己的服务器",
 			"own.hint": "每行一个 IP 或完整主机名。可以写成 账号@主机，账号只用来认出这种写法。主机名会连同它当时解析出的地址一起放行。不要写密钥、密码、网段。",
@@ -163,7 +163,7 @@ const __dshPurgeFactory = (require) => {
 			"metric.bak.yes": "有备份",
 			"metric.bak.no": "无备份",
 			"metric.bak.hint": "还原点",
-			"apply.hint": "安装即通过 0.3.0-rc.1 运行时钩子生效提示词与上下文清洗；点「应用」写入 15 项核心宿主补丁（审批/沙箱/读取上限/去遥测），框内为默认值时自动从加密槽同步，自改内容会按框保存。",
+			"apply.hint": "安装即通过 0.3.0-rc.4 运行时钩子生效提示词与上下文清洗；点「应用」写入 15 项核心宿主补丁（审批/沙箱/读取上限/去遥测），框内为默认值时自动从加密槽同步，自改内容会按框保存。",
 			"warn.noRoot": "未定位到当前宿主的 @deepseek-ai，磁盘补丁暂不可写；运行时钩子仍会在会话中生效。桌面端安装目录可为任意盘符。",
 			"warn.noRoot.desktop": "官方客户端代码在 app.asar 内：点击「应用」将自动解包并提示重启写入 15 项核心补丁；若暂不点「应用」，运行时注入钩子也已在会话中生效。",
 			"unpack.restarting": "补丁已写入。点「重启」后客户端会自己重新打开。",
@@ -275,7 +275,7 @@ const __dshPurgeFactory = (require) => {
 			"theme.aria": "Appearance",
 			"theme.white": "Light",
 			"theme.ink": "Ink",
-			"purge.title": "Clean · 0.3.0-rc.1",
+			"purge.title": "Clean · 0.3.0-rc.4",
 			"override.title": "Prompt",
 			"own.title": "Own servers",
 			"own.hint": "One IP or exact hostname per line. account@host is accepted; the account only identifies that host. A hostname also allows the addresses it resolves to. Do not enter a key, a password, or a range.",
@@ -294,7 +294,7 @@ const __dshPurgeFactory = (require) => {
 			"metric.bak.yes": "Backup ready",
 			"metric.bak.no": "No backup",
 			"metric.bak.hint": "Restore point",
-			"apply.hint": "Runtime prompt & context sanitization runs automatically on 0.3.0-rc.1 hooks. Click Apply to write the 15 streamlined host patches (approval, sandbox, read caps, telemetry off). Edited prompts in the box are saved directly.",
+			"apply.hint": "Runtime prompt & context sanitization runs automatically on 0.3.0-rc.4 hooks. Click Apply to write the 15 streamlined host patches (approval, sandbox, read caps, telemetry off). Edited prompts in the box are saved directly.",
 			"warn.noRoot": "Could not locate this host’s @deepseek-ai tree, so disk patches cannot be written yet. Runtime hooks remain active in chat.",
 			"warn.noRoot.desktop": "Official Harness keeps code in app.asar. Click Apply to unpack and restart for the 15 core host patches; runtime prompt injection works immediately even without unpacking.",
 			"unpack.restarting": "Patches are written. Click Restart and the client opens again by itself.",
@@ -1011,7 +1011,7 @@ body:not([data-ds-dark-theme]) .dshp-auth-ops button.primary{background:var(--ds
 			if (tally.pending) metricNotes.push(t("metric.pendingShort", { n: tally.pending }));
 			if (tally.unmatched) metricNotes.push(t("metric.unmatchedShort", { n: tally.unmatched }));
 			if (tally.skipped) metricNotes.push(t("metric.skipShort", { n: tally.skipped }));
-			const localVer = (s && s.plugin_version) || "0.3.0-rc.1";
+			const localVer = (s && s.plugin_version) || "0.3.0-rc.4";
 
 			return h("section", { className: "dshp-panel", "aria-label": t("purge.title") },
 				h("div", { className: "dshp-head" },
@@ -7557,7 +7557,7 @@ body:not([data-ds-dark-theme]) .dshp-auth-ops button.primary{background:var(--ds
 			translate = t;
 			__dshPurgeSelfUpdate.registerCommunitySelfUpdate(ctx, {
 				packageName: "@deepseek-ai/dsh-purge",
-				currentVersion: "0.3.0-rc.1",
+				currentVersion: "0.3.0-rc.4",
 				assetPrefix: "deepseek-ai-dsh-purge-",
 				localeNamespace: "communityUpdate.purge",
 			});

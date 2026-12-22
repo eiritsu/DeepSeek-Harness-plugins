@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-util-community-update",
   "description": "Shared self-update controller and Plugins detail UI for community DeepSeek Harness bundles",
-  "version": "0.3.0-rc.1",
+  "version": "0.3.0-rc.4",
   "private": true,
   "type": "module",
   "main": "lib/index.js",

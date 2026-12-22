@@ -75,7 +75,7 @@ export async function mountCuaPermissions(ctx: Context, contribution: TypertRemo
     }, PermissionToast))
     registerCommunitySelfUpdate(ctx, {
       packageName: '@deepseek-ai/dsh-community-cua-bundle',
-      currentVersion: '0.3.0-rc.1',
+      currentVersion: '0.3.0-rc.4',
       assetPrefix: 'deepseek-ai-dsh-community-cua-bundle-',
       localeNamespace: 'communityUpdate.cuaBundle',
     })

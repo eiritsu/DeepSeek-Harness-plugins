@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/bundle/purge/README.md
 /deepseek-ai-dsh-purge:
-  en: a1c90fba4a4243dd
-  zh: a7088865ebd52ed8
+  en: e2c3ab308293c3df
+  zh: 34f9ef599736890c
 /deepseek-ai-dsh-purge/features:
-  en: 256dca5d570b56e2
-  zh: 812a6adf3c88262d
+  en: cd1e7137dcf5cbd5
+  zh: e33d0f2d0288015c

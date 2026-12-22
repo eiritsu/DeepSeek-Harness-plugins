@@ -405,10 +405,18 @@ const DESCRIPTION = 'Inspect macOS permissions, select an application and window
  * @throws When an official Computer Use row is enabled in the same Loader.
  */
 export async function apply(ctx: Context, config: CuaConfig): Promise<void> {
-  const official = new Set(['@deepseek-ai/dsh-cua', '@deepseek-ai/dsh-cua-bundle', '@deepseek-ai/dsh-cua-macos', '@deepseek-ai/dsh-cua-windows'])
+  const alwaysConflictingOfficial = new Set(['@deepseek-ai/dsh-cua-bundle', '@deepseek-ai/dsh-cua-macos', '@deepseek-ai/dsh-cua-windows'])
   for (const entry of ctx.get('loader')?.entries() ?? []) {
-    if (!entry.disabled && official.has(entry.options.name)) {
+    if (entry.disabled) continue
+    if (alwaysConflictingOfficial.has(entry.options.name)) {
       throw new Error('Community Computer Use cannot run with official Computer Use enabled. Disable the official bundle in this profile, then restart the host.')
+    }
+    if (entry.options.name === '@deepseek-ai/dsh-cua') {
+      const configuredEnabled = (entry.options.config as { enabled?: unknown } | undefined)?.enabled
+      const inactive = configuredEnabled === false || (entry.fiber !== undefined && ctx.get('cuaEnabled' as never) === undefined)
+      if (!inactive) {
+        throw new Error('Community Computer Use cannot run with official Computer Use enabled. Disable the official bundle in this profile (or turn off Computer Use in Settings), then restart the host.')
+      }
     }
   }
 

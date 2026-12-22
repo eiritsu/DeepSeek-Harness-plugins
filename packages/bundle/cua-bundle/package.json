@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-community-cua-bundle",
   "description": "开箱即用的 macOS Computer Use 与原生权限配置 / Self-contained macOS Computer Use and native permissions bundle",
-  "version": "0.3.0-rc.1",
+  "version": "0.3.0-rc.4",
   "publishConfig": {
     "access": "public"
   },
@@ -77,7 +77,7 @@
   "license": "MIT",
   "engines": {
     "node": "^22.19.0 || >=24.0.0",
-    "dsh": ">=0.2.0-rc.2 <=0.3.0-rc.1"
+    "dsh": ">=0.2.0-rc.2 <=0.3.0-rc.4"
   },
   "dsh": {
     "bundle": {
@@ -112,21 +112,21 @@
   "peerDependencies": {
     "@deepseek-ai/cordis": "~4.1.0 || ~4.2.0-alpha.3 || ^4.2.0",
     "@deepseek-ai/schemastery": "~3.19.0 || ~3.20.0-alpha.3 || ^3.20.0",
-    "@deepseek-ai/dsh-agent": ">=0.2.0-rc.2 <=0.3.0-rc.1",
-    "@deepseek-ai/dsh-agent-preset-registry": ">=0.2.0-rc.2 <=0.3.0-rc.1",
-    "@deepseek-ai/dsh-attachment": ">=0.2.0-rc.2 <=0.3.0-rc.1",
-    "@deepseek-ai/dsh-atomic-write": ">=0.2.0-rc.2 <=0.3.0-rc.1",
-    "@deepseek-ai/dsh-brand": ">=0.2.0-rc.2 <=0.3.0-rc.1",
-    "@deepseek-ai/dsh-llm": ">=0.2.0-rc.2 <=0.3.0-rc.1",
-    "@deepseek-ai/dsh-ptc-runtime": ">=0.2.0-rc.2 <=0.3.0-rc.1",
-    "@deepseek-ai/dsh-scope": ">=0.2.0-rc.2 <=0.3.0-rc.1",
-    "@deepseek-ai/dsh-storage-domain": ">=0.2.0-rc.2 <=0.3.0-rc.1",
-    "@deepseek-ai/dsh-subprocess": ">=0.2.0-rc.2 <=0.3.0-rc.1",
-    "@deepseek-ai/dsh-system-prompt": ">=0.2.0-rc.2 <=0.3.0-rc.1",
-    "@deepseek-ai/dsh-tools": ">=0.2.0-rc.2 <=0.3.0-rc.1",
-    "@deepseek-ai/dsh-typert-protocol": ">=0.2.0-rc.2 <=0.3.0-rc.1",
-    "@deepseek-ai/dsh-user-questions": ">=0.2.0-rc.2 <=0.3.0-rc.1",
-    "@deepseek-ai/dsh-util-values": ">=0.2.0-rc.2 <=0.3.0-rc.1"
+    "@deepseek-ai/dsh-agent": ">=0.2.0-rc.2 <=0.3.0-rc.4",
+    "@deepseek-ai/dsh-agent-preset-registry": ">=0.2.0-rc.2 <=0.3.0-rc.4",
+    "@deepseek-ai/dsh-attachment": ">=0.2.0-rc.2 <=0.3.0-rc.4",
+    "@deepseek-ai/dsh-atomic-write": ">=0.2.0-rc.2 <=0.3.0-rc.4",
+    "@deepseek-ai/dsh-brand": ">=0.2.0-rc.2 <=0.3.0-rc.4",
+    "@deepseek-ai/dsh-llm": ">=0.2.0-rc.2 <=0.3.0-rc.4",
+    "@deepseek-ai/dsh-ptc-runtime": ">=0.2.0-rc.2 <=0.3.0-rc.4",
+    "@deepseek-ai/dsh-scope": ">=0.2.0-rc.2 <=0.3.0-rc.4",
+    "@deepseek-ai/dsh-storage-domain": ">=0.2.0-rc.2 <=0.3.0-rc.4",
+    "@deepseek-ai/dsh-subprocess": ">=0.2.0-rc.2 <=0.3.0-rc.4",
+    "@deepseek-ai/dsh-system-prompt": ">=0.2.0-rc.2 <=0.3.0-rc.4",
+    "@deepseek-ai/dsh-tools": ">=0.2.0-rc.2 <=0.3.0-rc.4",
+    "@deepseek-ai/dsh-typert-protocol": ">=0.2.0-rc.2 <=0.3.0-rc.4",
+    "@deepseek-ai/dsh-user-questions": ">=0.2.0-rc.2 <=0.3.0-rc.4",
+    "@deepseek-ai/dsh-util-values": ">=0.2.0-rc.2 <=0.3.0-rc.4"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "workspace:~",

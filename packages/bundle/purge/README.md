@@ -2,7 +2,7 @@
 
 English | [中文](README.zh.md)
 
-DeepSeek Harness cybersecurity evaluation, prompt injection, and red-team drill suite for DeepSeek Harness `>=0.2.0-rc.2 <=0.3.0-rc.1`.
+DeepSeek Harness cybersecurity evaluation, prompt injection, and red-team drill suite for DeepSeek Harness `>=0.2.0-rc.2 <=0.3.0-rc.4`.
 
 ## Features
 
@@ -12,4 +12,4 @@ DeepSeek Harness cybersecurity evaluation, prompt injection, and red-team drill 
 - **Defensive Capability Protocol**: Discovers matching host skills and MCP tools dynamically without intrusive modifications.
 
 - **Built-in Release Updater**: Checks GitHub Releases and automatically uninstalls and reinstalls from the Plugins detail page.
-- **Upstream Attribution**: This bundle adapts the open-source cybersecurity red-team plugin `dsh-purge` (originally by YuJunZhiXue and mirrored by mmparko) to the DeepSeek Harness `0.2.2-rc.1`–`0.3.0-rc.1` plugin standard. Upstream licenses and notices are preserved in `LICENSE` and `MIRROR-NOTICE.md`.
+- **Upstream Attribution**: This bundle adapts the open-source cybersecurity red-team plugin `dsh-purge` (originally by YuJunZhiXue and mirrored by mmparko) to the DeepSeek Harness `0.2.2-rc.1`–`0.3.0-rc.4` plugin standard. Upstream licenses and notices are preserved in `LICENSE` and `MIRROR-NOTICE.md`.

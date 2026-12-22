@@ -28,7 +28,7 @@ try {
   }
 
   const manifest = JSON.parse(execFileSync('tar', ['-xOf', archive, 'package/package.json'], { encoding: 'utf8' }));
-  if (manifest.version !== '0.3.0-rc.1') throw new Error(`Expected version 0.3.0-rc.1, got ${manifest.version}`);
+  if (manifest.version !== '0.3.0-rc.4') throw new Error(`Expected version 0.3.0-rc.4, got ${manifest.version}`);
   if (manifest.name !== '@deepseek-ai/dsh-purge') throw new Error(`Expected name @deepseek-ai/dsh-purge, got ${manifest.name}`);
 
   for (const field of ['dependencies', 'peerDependencies']) {

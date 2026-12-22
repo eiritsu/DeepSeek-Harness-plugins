@@ -58,7 +58,7 @@ export function registerCalendarSurfaces(ctx: ClientContext, face: CalendarFace)
   )
   registerCommunitySelfUpdate(ctx, {
     packageName: CALENDAR_PACKAGE_NAME,
-    currentVersion: '0.3.0-rc.1',
+    currentVersion: '0.3.0-rc.4',
     assetPrefix: 'deepseek-ai-dsh-calendar-',
     localeNamespace: 'communityUpdate.calendar',
   })

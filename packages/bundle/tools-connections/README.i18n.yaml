@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/bundle/tools-connections/README.md
 /deepseek-ai-dsh-tools-connections:
-  en: 71ba407c77a7c654
-  zh: 2f1eb7f88a306c2d
+  en: f464e4133913ed3c
+  zh: 6c7776dbef28025f
 /deepseek-ai-dsh-tools-connections/quick-start:
   en: 6ad021d111039d8c
   zh: c07834f26b08007d

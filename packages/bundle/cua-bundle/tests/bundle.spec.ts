@@ -12,7 +12,7 @@ import { apply, Config } from '../src/index.ts'
 
 describe('cua-bundle self-contained package', () => {
   it('refuses to mount the Community Remote while official Computer Use is enabled', async () => {
-    for (const officialName of ['@deepseek-ai/dsh-cua-macos', '@deepseek-ai/dsh-cua-bundle']) {
+    for (const officialName of ['@deepseek-ai/dsh-cua-macos', '@deepseek-ai/dsh-cua-bundle', '@deepseek-ai/dsh-cua']) {
       const ctx = new Context()
       ctx.provide('loader', {
         entries: () => [{ disabled: false, options: { name: officialName } }],
@@ -20,6 +20,23 @@ describe('cua-bundle self-contained package', () => {
       await expect(apply(ctx, Config({}))).rejects.toThrow('Disable the official bundle in this profile')
       expect(ctx.get('communityCuaAccess')).toBeUndefined()
       expect(ctx.get('computerUse')).toBeUndefined()
+    }
+  })
+
+  it('allows mounting when built-in @deepseek-ai/dsh-cua is disabled in 0.3.0-rc.4 settings', async () => {
+    const ctx = new Context()
+    try {
+      ctx.provide('loader', {
+        entries: () => [{ disabled: false, fiber: {}, options: { name: '@deepseek-ai/dsh-cua', config: { enabled: false } } }],
+      })
+      ctx.provide('tools', { register: () => () => {} })
+      ctx.provide('systemPrompt', { getSectionOrder: () => 100, section: () => () => {} })
+      ctx.provide('subprocess', {})
+      ctx.provide('agents', { list: () => [], get: () => undefined })
+      await ctx.plugin({ apply }, Config({ helperPath: '/usr/bin/true' }))
+      expect(ctx.get('computerUse')).toBeDefined()
+    } finally {
+      await ctx.fiber.dispose()
     }
   })
 

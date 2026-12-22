@@ -23,9 +23,9 @@ The community macOS bundle adds the `cua` tool to the PTC preset and provides a 
 <a id="use-this-package"></a>
 ## Use this package
 
-Disable the official `@deepseek-ai/dsh-cua-bundle` or a previously installed community copy using that name before enabling `@deepseek-ai/dsh-community-cua-bundle` in the same profile. The providers cannot run together.
+Disable the official `@deepseek-ai/dsh-cua-bundle` (or turn off built-in `@deepseek-ai/dsh-cua` in Settings on `0.3.0-rc.4+`), or remove a previously installed community copy using the old name, before enabling `@deepseek-ai/dsh-community-cua-bundle` in the same profile. The providers cannot run together.
 
-The [preview install package](https://github.com/eiritsu/DeepSeek-Harness-plugins/releases/download/v0.3.0-rc.1.20261214.1/deepseek-ai-dsh-community-cua-bundle-0.3.0-rc.1.tgz) supports DeepSeek Harness `>=0.2.0-rc.2 <=0.3.0-rc.1`, includes an ad hoc-signed native helper for macOS Apple silicon (arm64), and adds built-in release update support on its Plugins detail page. Apple has not notarized it, and macOS may block the helper. Do not disable Gatekeeper to use this preview. See the [migration guide](../../../docs/upgrade-guide/v0.2.2-rc.1/community-computer-use-package/guide.md) for the package-name change.
+The [preview install package](https://github.com/eiritsu/DeepSeek-Harness-plugins/releases/download/v0.3.0-rc.4.20261222.1/deepseek-ai-dsh-community-cua-bundle-0.3.0-rc.4.tgz) supports DeepSeek Harness `>=0.2.0-rc.2 <=0.3.0-rc.4`, includes an ad hoc-signed native helper for macOS Apple silicon (arm64), and adds built-in release update support on its Plugins detail page. Apple has not notarized it, and macOS may block the helper. Do not disable Gatekeeper to use this preview. See the [migration guide](../../../docs/upgrade-guide/v0.2.2-rc.1/community-computer-use-package/guide.md) for the package-name change.
 
 -----
 

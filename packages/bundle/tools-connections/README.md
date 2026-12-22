@@ -2,7 +2,7 @@
 
 English | [中文](README.zh.md)
 
-The Host bundle loads on Harness `0.2.2-rc.1`, `0.2.3-alpha.4`, and `0.3.0-rc.1`. It registers search providers; choose a provider explicitly to use it for `web_search`. The Plugins detail page also includes built-in release update checking and automatic uninstall-then-reinstall controls.
+The Host bundle loads on Harness `0.2.2-rc.1`, `0.2.3-alpha.4`, `0.3.0-rc.1`, and `0.3.0-rc.4`. It registers search providers; choose a provider explicitly to use it for `web_search`. The Plugins detail page also includes built-in release update checking and automatic uninstall-then-reinstall controls.
 
 ## Quick Start
 
